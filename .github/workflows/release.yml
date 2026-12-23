@@ -27,6 +27,16 @@ jobs:
       - name: Publish
         run: dotnet publish src/RivalsUIEditor.App/RivalsUIEditor.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 
+      - name: Add README and licenses
+        shell: bash
+        run: |
+          mkdir publish/licenses
+          cp README.md LICENSE publish/
+          cp vendor/UAssetToolRivals/NOTICE.md publish/licenses/UAssetTool-NOTICE.md
+          cp vendor/Kari.UI/LICENSE publish/licenses/Kari.UI-LICENSE.txt
+          mv publish/runtimes/win-x64/native/ISPC_LICENSE.txt publish/licenses/
+          rm -r publish/runtimes publish/UAssetTool.runtimeconfig.json
+
       - uses: actions/upload-artifact@v7
         with:
           name: RivalsUIEditor
