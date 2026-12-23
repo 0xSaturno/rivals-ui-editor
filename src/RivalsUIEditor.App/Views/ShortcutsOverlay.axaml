@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:RivalsUIEditor.App.Views"
+             x:Class="RivalsUIEditor.App.Views.ShortcutsOverlay"
+             Focusable="True"
+             FocusAdorner="{x:Null}"
+             IsVisible="False">
+  <UserControl.Resources>
+    <DataTemplate x:Key="GroupTemplate" x:DataType="views:ShortcutGroup">
+      <StackPanel Margin="0,0,0,14">
+        <TextBlock Text="{Binding Title}" Classes="cardTitle" Foreground="{DynamicResource KariAccentText}" Margin="0,0,0,5" />
+        <ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="views:ShortcutItem">
+              <Grid ColumnDefinitions="*,Auto" MinHeight="23">
+                <TextBlock Text="{Binding Action}" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource KariTextSecondary}" />
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Keys}" VerticalAlignment="Center" Margin="10,0,0,0">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="4" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Border Background="{DynamicResource KariButtonBg}"
+                              BorderBrush="{DynamicResource KariButtonBorder}"
+                              BorderThickness="1" CornerRadius="4" Padding="6,1" MinWidth="22">
+                        <TextBlock Text="{Binding}" FontSize="10.5" FontWeight="Medium" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource KariTextPrimary}" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Panel>
+    <!-- Click outside the card to close -->
+    <Border Background="#B80B0D13" PointerPressed="OnBackdropPressed" />
+
+    <Border Background="{DynamicResource KariSurface1}"
+            BorderBrush="{DynamicResource KariBorderSubtle}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource KariCardRadius}"
+            Width="860" Margin="24"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,14,14,10">
+          <TextBlock Text="Keyboard Shortcuts" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                     Foreground="{DynamicResource KariTextPrimary}" />
+          <Button Grid.Column="1" Classes="iconTool" Click="OnCloseClick" ToolTip.Tip="Close (Esc)">
+            <PathIcon Width="10" Height="10" Data="{StaticResource KariIcon.Close}" />
+          </Button>
+        </Grid>
+        <TextBlock DockPanel.Dock="Bottom" Margin="20,8,20,14" FontSize="11" TextWrapping="Wrap"
+                   Foreground="{DynamicResource KariTextMuted}"
+                   Text="These work in the Spine editor. Save, zoom, play, frame step and work area keys also work on the Export page." />
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <Grid ColumnDefinitions="*,36,*" Margin="20,0">
+            <ItemsControl x:Name="LeftGroups" ItemTemplate="{StaticResource GroupTemplate}" />
+            <ItemsControl x:Name="RightGroups" Grid.Column="2" ItemTemplate="{StaticResource GroupTemplate}" />
+          </Grid>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Panel>
+</UserControl>

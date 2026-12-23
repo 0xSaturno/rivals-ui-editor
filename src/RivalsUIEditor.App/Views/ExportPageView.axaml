@@ -1,0 +1,782 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:RivalsUIEditor.App.Controls"
+             xmlns:kari="using:Kari.UI.Controls"
+             xmlns:services="using:RivalsUIEditor.App.Services"
+             xmlns:views="using:RivalsUIEditor.App.Views"
+             xmlns:vm="using:RivalsUIEditor.App.ViewModels"
+             x:Class="RivalsUIEditor.App.Views.ExportPageView"
+             x:DataType="vm:MainViewModel">
+  <Panel Background="#12151D">
+
+    <!-- =================================================================== -->
+    <!-- EMPTY STATE (When no nameplate / template is loaded yet)            -->
+    <!-- =================================================================== -->
+    <Border IsVisible="{Binding !HasLoadedRig}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            MaxWidth="440"
+            Background="#161A24"
+            BorderBrush="#252C3E"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="32,28">
+      <StackPanel Spacing="14" HorizontalAlignment="Center">
+        <Border Width="52" Height="52" CornerRadius="12"
+                Background="{DynamicResource KariAccentTabBg}" BorderBrush="{DynamicResource KariAccentBorderSubtle}" BorderThickness="1"
+                HorizontalAlignment="Center">
+          <PathIcon Width="24" Height="24" Data="{StaticResource Icon.Export}" Foreground="{DynamicResource KariAccent}" />
+        </Border>
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock Text="No Asset Loaded for Export"
+                     FontSize="16" FontWeight="SemiBold" Foreground="#F1F5F9"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="Open an asset from Explorer or create a new template to export."
+                     FontSize="12" Foreground="#94A3B8"
+                     TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
+          <Button Classes="accent" Click="OnEmptyBrowseExplorerClick" Padding="14,7" CornerRadius="6">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Grid}" />
+              <TextBlock Text="Browse Explorer" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="studioBtn" Command="{Binding NewNameplateTemplateCommand}" Padding="14,7" CornerRadius="6">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Template}" Foreground="{DynamicResource KariAccent}" />
+              <TextBlock Text="New Template" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- =================================================================== -->
+    <!-- PREMIERE-STYLE FULL-SCREEN EXPORT WORKSPACE                         -->
+    <!-- =================================================================== -->
+    <Grid IsVisible="{Binding HasLoadedRig}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <!-- Limits live on the column: GridSplitter ignores the ones on its content. -->
+        <ColumnDefinition Width="410" MinWidth="410" MaxWidth="464" />
+      </Grid.ColumnDefinitions>
+
+      <!-- ================================================================= -->
+      <!-- LEFT PANE: REALTIME RENDER MONITOR + TRANSPORT DECK               -->
+      <!-- ================================================================= -->
+      <DockPanel Grid.Column="0" Background="#0D1017" LastChildFill="True">
+
+        <!-- Monitor Top Control Strip -->
+        <Border DockPanel.Dock="Top"
+                Background="#161922"
+                BorderBrush="#252B3B"
+                BorderThickness="0,0,0,1"
+                Padding="12,7">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <!-- Left: Animation & Skin Pickers -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <ComboBox ItemsSource="{Binding AnimationNames}"
+                        SelectedItem="{Binding SelectedAnimationName}"
+                        Width="148" FontSize="11"
+                        ToolTip.Tip="Animation" />
+              <ComboBox ItemsSource="{Binding SkinNames}"
+                        SelectedItem="{Binding SelectedSkinName}"
+                        IsVisible="{Binding HasMultipleSkins}"
+                        Width="104" FontSize="11"
+                        ToolTip.Tip="Skin" />
+            </StackPanel>
+
+            <!-- Center: Live Rig vs Baked GIF Monitor Mode Toggle (auto-visible when GIF clips exist) -->
+            <Border x:Name="MonitorModeGroup"
+                    Grid.Column="1"
+                    IsVisible="False"
+                    Classes="segmentedGroup"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="MonitorLiveRigBtn"
+                        Classes="overlayChip active"
+                        Click="OnMonitorModeLiveClick"
+                        Padding="9,3">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Viewport}" />
+                    <TextBlock Text="Live Rig" FontSize="11" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="MonitorGifBakeBtn"
+                        Classes="overlayChip"
+                        Click="OnMonitorModeGifBakeClick"
+                        Padding="9,3">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" />
+                    <TextBlock Text="Baked GIF" FontSize="11" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+
+            <!-- Right: Clean Preview Display Tools -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+              <Button Classes="iconTool" Width="28" Height="26" Click="OnPreviewZoomFitClick" ToolTip.Tip="Zoom to Fit">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.ZoomFit}" />
+              </Button>
+              <Button Classes="iconTool" Width="28" Height="26" Click="OnPreviewZoom100Click" ToolTip.Tip="Zoom 100%">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.Zoom100}" />
+              </Button>
+
+              <Border Width="1" Height="16" Background="#28FFFFFF" Margin="3,0" VerticalAlignment="Center" />
+
+              <ToggleButton x:Name="PreviewCutoutClipToggle"
+                            Classes="overlayChip"
+                            Height="26" Padding="8,2"
+                            IsChecked="True"
+                            IsCheckedChanged="OnPreviewOptionChanged"
+                            ToolTip.Tip="Clip to nameplate cutout">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Template}" />
+                  <TextBlock Text="Cutout" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+              </ToggleButton>
+              <ToggleButton x:Name="PreviewWidgetToggle"
+                            Classes="overlayChip"
+                            Height="26" Padding="8,2"
+                            IsChecked="False"
+                            IsCheckedChanged="OnPreviewWidgetToggled"
+                            ToolTip.Tip="Nameplate widget preview">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" />
+                  <TextBlock Text="Widget" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+              </ToggleButton>
+              <ToggleButton x:Name="PreviewSafeFrameToggle"
+                            Classes="iconTool" Width="28" Height="26"
+                            IsChecked="True"
+                            IsCheckedChanged="OnPreviewOptionChanged"
+                            ToolTip.Tip="Safe Frame &amp; Cutout Guide">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.SafeFrame}" />
+              </ToggleButton>
+              <ToggleButton x:Name="PreviewClipToggle"
+                            Classes="iconTool" Width="28" Height="26"
+                            IsChecked="True"
+                            IsCheckedChanged="OnPreviewOptionChanged"
+                            ToolTip.Tip="Clipping Masks">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.ClipMask}" />
+              </ToggleButton>
+
+              <Border Width="1" Height="16" Background="#28FFFFFF" Margin="3,0" VerticalAlignment="Center" />
+
+              <ComboBox x:Name="PreviewBgCombo"
+                        SelectedIndex="1"
+                        Width="84" FontSize="11"
+                        SelectionChanged="OnPreviewBgChanged"
+                        ToolTip.Tip="Background">
+                <ComboBoxItem Content="Checker" />
+                <ComboBoxItem Content="Dark" />
+                <ComboBoxItem Content="Black" />
+                <ComboBoxItem Content="Light" />
+              </ComboBox>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Widget Preview Options Strip (visible when Widget preview is toggled on) -->
+        <Border x:Name="WidgetControlBar"
+                DockPanel.Dock="Top"
+                IsVisible="False"
+                Background="#121621"
+                BorderBrush="#252B3B"
+                BorderThickness="0,0,0,1"
+                Padding="12,6">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <TextBlock Text="Frame" Classes="fieldLabel" FontSize="11" />
+                <ComboBox x:Name="WidgetFrameCombo"
+                          Width="220" FontSize="11"
+                          SelectionChanged="OnWidgetFrameSelectionChanged">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="services:WidgetFrameOption">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding TypeBadge}" FontSize="9.5" Foreground="{DynamicResource KariAccentText}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+
+              <Border Width="1" Height="16" Background="#24FFFFFF" VerticalAlignment="Center" />
+
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <TextBlock Text="Title" Classes="fieldLabel" FontSize="11" />
+                <ComboBox x:Name="WidgetQualityCombo"
+                          Width="104" FontSize="11"
+                          SelectedIndex="1"
+                          SelectionChanged="OnWidgetQualityChanged">
+                  <ComboBoxItem Content="Normal" />
+                  <ComboBoxItem Content="Epic" />
+                  <ComboBoxItem Content="Legendary" />
+                </ComboBox>
+              </StackPanel>
+
+              <ToggleButton x:Name="WidgetIsSelfToggle"
+                            Classes="overlayChip"
+                            Height="24" Padding="9,2"
+                            IsChecked="True"
+                            IsCheckedChanged="OnWidgetSelfToggled"
+                            ToolTip.Tip="Self (Gold) / Other (Silver)">
+                <TextBlock x:Name="WidgetIsSelfLabel" Text="Self" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </ToggleButton>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Monitor Bottom Transport & Scrubber Deck -->
+        <Border DockPanel.Dock="Bottom"
+                Background="#161922"
+                BorderBrush="#252B3B"
+                BorderThickness="0,1,0,0"
+                Padding="14,9">
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+            <!-- Row 0: Timecode | Playhead Scrubber | Output Range Badge -->
+            <Border Grid.Row="0" Grid.Column="0"
+                    Background="#11141C" BorderBrush="#262D3F" BorderThickness="1"
+                    CornerRadius="5" Padding="9,4" Margin="0,0,10,8" VerticalAlignment="Center">
+              <TextBlock Text="{Binding TimeReadoutText}"
+                         FontFamily="Consolas, Monospace" FontSize="11"
+                         Foreground="#E2E8F0" MinWidth="200" />
+            </Border>
+
+            <controls:PlayheadScrubberControl x:Name="ExportPlayheadScrubber"
+                                              Grid.Row="0" Grid.Column="1"
+                                              CurrentTime="{Binding CurrentTime, Mode=TwoWay}"
+                                              Duration="{Binding ScrubberDuration}"
+                                              Fps="{Binding ActiveFps}"
+                                              KeyTimes="{Binding ActiveAnimationKeyTimes}"
+                                              WorkAreaEnabled="{Binding WorkAreaEnabled}"
+                                              WorkAreaStart="{Binding WorkAreaStart}"
+                                              WorkAreaEnd="{Binding WorkAreaEnd}"
+                                              Margin="0,0,10,8"
+                                              VerticalAlignment="Center" />
+
+            <Border x:Name="MonitorRangePill"
+                    Grid.Row="0" Grid.Column="2"
+                    Background="#1A2233" BorderBrush="#2E3A54" BorderThickness="1"
+                    CornerRadius="5" Padding="8,4" Margin="0,0,0,8" VerticalAlignment="Center">
+              <TextBlock x:Name="MonitorRangeText"
+                         Text="Full Loop"
+                         FontFamily="Consolas, Monospace" FontSize="10.5"
+                         Foreground="#CBD5E1" />
+            </Border>
+
+            <!-- Row 1: Work Area Mark In/Out | Centered Borderless Playback Transport | Speed -->
+            <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+              <!-- Left: Mark In / Out Range Controls (Capsule Component) -->
+              <Border Grid.Column="0" Classes="transportDeck" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="dockToggleBtn" Command="{Binding SetWorkAreaStartToPlayheadCommand}"
+                          ToolTip.Tip="Mark In ([)">
+                    <TextBlock Text="[" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                  </Button>
+                  <Button Classes="dockToggleBtn" Command="{Binding SetWorkAreaEndToPlayheadCommand}"
+                          ToolTip.Tip="Mark Out (])">
+                    <TextBlock Text="]" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                  </Button>
+                  <Button Classes="dockToggleBtn" Command="{Binding ResetWorkAreaCommand}"
+                          IsVisible="{Binding WorkAreaEnabled}"
+                          ToolTip.Tip="Reset Work Area">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.ResetPose}" />
+                  </Button>
+                </StackPanel>
+              </Border>
+
+              <!-- Center: Borderless Floating Playback Transport -->
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button Classes="transportBtn" Command="{Binding JumpToFirstFrameCommand}" ToolTip.Tip="First Frame">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.FirstFrame}" />
+                </Button>
+                <Button Classes="transportBtn" Command="{Binding StepBackwardCommand}" ToolTip.Tip="Previous Frame (Left Arrow)">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.PrevFrame}" />
+                </Button>
+                <Button Classes="playHero" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause (Space)">
+                  <Grid>
+                    <PathIcon Width="13" Height="13" Margin="1.5,0,0,0" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                    <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+                  </Grid>
+                </Button>
+                <Button Classes="transportBtn" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next Frame (Right Arrow)">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.NextFrame}" />
+                </Button>
+                <Button Classes="transportBtn" Command="{Binding JumpToLastFrameCommand}" ToolTip.Tip="Last Frame">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.LastFrame}" />
+                </Button>
+
+                <Border Width="1" Height="14" Background="#24FFFFFF" Margin="6,0" VerticalAlignment="Center" />
+
+                <ToggleButton Classes="transportBtn" IsChecked="{Binding IsLooping}" ToolTip.Tip="Loop Playback">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Loop}" />
+                </ToggleButton>
+                <ToggleButton Classes="transportBtn" IsChecked="{Binding IsSteppedPlayback}" ToolTip.Tip="Stepped 30 FPS Playback">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Stepped}" />
+                </ToggleButton>
+              </StackPanel>
+
+              <!-- Right: Playback Speed -->
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <ComboBox ItemsSource="{Binding SpeedPresets}" SelectedItem="{Binding PlaybackSpeed}" Width="66" FontSize="11" ToolTip.Tip="Playback Speed">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding StringFormat='{}{0:0.##}×'}" VerticalAlignment="Center" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Center Stage: Realtime SkiaSharp Render Canvas + Floating Specs HUD -->
+        <Grid Background="#0D1017">
+          <controls:NameplateViewportControl x:Name="ExportViewport" />
+          <controls:GifBakePreviewControl x:Name="FullGifBakePreview" IsVisible="False" />
+
+          <!-- Direct Click-to-Edit Inline TextBox Overlay for Widget Level / PlayerName / Title -->
+          <Canvas x:Name="WidgetInlineEditorCanvas" IsVisible="False">
+            <TextBox x:Name="WidgetInlineTextBox"
+                     MinWidth="36" MinHeight="20"
+                     Padding="4,0"
+                     Background="#DD0F1420"
+                     BorderBrush="{DynamicResource KariAccent}"
+                     BorderThickness="1.5"
+                     CornerRadius="4"
+                     Foreground="#F1F5F9"
+                     CaretBrush="{DynamicResource KariAccent}"
+                     SelectionBrush="{DynamicResource KariAccentTextSelection}"
+                     FontWeight="Bold"
+                     VerticalContentAlignment="Center"
+                     KeyDown="OnWidgetInlineKeyDown"
+                     LostFocus="OnWidgetInlineLostFocus" />
+          </Canvas>
+
+          <!-- Floating Top-Left 3D Multi-Layer Indicator -->
+          <Border IsVisible="{Binding HasCompositeGroup}"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+                  Background="#D01B162C" BorderBrush="#66A78BFA" BorderThickness="1"
+                  CornerRadius="6" Padding="8,4"
+                  IsHitTestVisible="False">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" Foreground="#A78BFA" />
+              <TextBlock Text="3D Multi-Layer" FontSize="11" FontWeight="SemiBold" Foreground="#DDD6FE" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </DockPanel>
+
+      <!-- Resizable Vertical Divider -->
+      <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" Background="#1D2230" />
+
+      <!-- ================================================================= -->
+      <!-- RIGHT PANE: STRUCTURED PREMIERE-STYLE EXPORT SETTINGS             -->
+      <!-- ================================================================= -->
+      <Border Grid.Column="2"
+              Background="#171B24"
+              BorderBrush="#252B3B"
+              BorderThickness="1,0,0,0">
+        <DockPanel LastChildFill="True">
+
+          <!-- Validation Error Banner (Auto-hidden unless format check fails) -->
+          <Border x:Name="ValidationBanner"
+                  DockPanel.Dock="Top"
+                  IsVisible="False"
+                  Background="#22EF4444" BorderBrush="#88EF4444" BorderThickness="0,0,0,1"
+                  Padding="12,9">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <PathIcon x:Name="ValidationIcon" Grid.Column="0" Classes="xs"
+                        Data="{StaticResource Icon.Check}" Foreground="#F87171"
+                        Margin="0,2,8,0" VerticalAlignment="Top" />
+              <TextBlock x:Name="ValidationText" Grid.Column="1"
+                         FontSize="11" Foreground="#FECACA" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="studioBtn" Click="OnRevalidateClick" Padding="7,3" Margin="8,0,0,0"
+                      VerticalAlignment="Center">
+                <TextBlock Text="Retry" FontSize="10.5" />
+              </Button>
+            </Grid>
+          </Border>
+
+          <!-- Sticky Bottom Export Action Footer -->
+          <Border DockPanel.Dock="Bottom"
+                  Background="#131720"
+                  BorderBrush="#252C3E"
+                  BorderThickness="0,1,0,0"
+                  Padding="14,11">
+            <StackPanel Spacing="8">
+              <ProgressBar x:Name="ExportProgress" IsIndeterminate="True" Height="4" IsVisible="False" />
+              <TextBlock x:Name="StatusOutputText"
+                         IsVisible="False"
+                         FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button x:Name="OpenFolderBtn"
+                        Grid.Column="0"
+                        Classes="studioBtn"
+                        IsVisible="False"
+                        Click="OnOpenFolderClick"
+                        Padding="10,7" CornerRadius="6"
+                        VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariAccent}" />
+                    <TextBlock Text="Open Folder" FontSize="11.5" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <Button x:Name="ExportBtn"
+                        Grid.Column="2"
+                        Classes="exportHeroBtn"
+                        Click="OnExportClick"
+                        MinWidth="154">
+                  <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                    <kari:KariSpinner x:Name="ExportBtnSpinner" Width="14" Height="14" StrokeThickness="1.2"
+                                      Foreground="White" PlanetBrush="#CCFFFFFF" TrackBrush="#44FFFFFF"
+                                      IsActive="False" IsVisible="False" />
+                    <PathIcon x:Name="ExportBtnIcon" Classes="sm" Data="{StaticResource Icon.Export}" Foreground="White" />
+                    <TextBlock x:Name="ExportBtnLabel" Text="Export UAssets" FontSize="12.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Scrollable Structured Settings Cards -->
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="12,10">
+            <StackPanel Spacing="10">
+
+              <!-- 1. OUTPUT & FORMAT (Always Open Primary Card) -->
+              <Border Classes="inspectorCard" Padding="12,11">
+                <StackPanel Spacing="9">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="{DynamicResource KariAccent}" />
+                    <TextBlock Text="Output &amp; Format" Classes="cardTitle" />
+                  </StackPanel>
+
+                  <!-- Format Segmented Switch -->
+                  <Border Classes="segmentedGroup">
+                    <Grid ColumnDefinitions="*,2,*">
+                      <Button x:Name="FormatUAssetBtn"
+                              Grid.Column="0"
+                              Classes="subSegBtn active"
+                              Click="OnSelectFormatUAssetClick"
+                              Padding="8,5">
+                        <TextBlock Text="UAssets" FontSize="11" VerticalAlignment="Center" />
+                      </Button>
+                      <Button x:Name="FormatRawBtn"
+                              Grid.Column="2"
+                              Classes="subSegBtn"
+                              Click="OnSelectFormatRawClick"
+                              Padding="8,5">
+                        <TextBlock Text="Spine" FontSize="11" VerticalAlignment="Center" />
+                      </Button>
+                    </Grid>
+                  </Border>
+
+                  <!-- Destination Folder -->
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="Destination Folder" Classes="fieldLabel" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox x:Name="OutputDirBox" Grid.Column="0" Margin="0,0,6,0" FontSize="11.5" />
+                      <Button Grid.Column="1" Classes="studioBtn" Click="OnBrowseDirClick" Padding="10,5">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" />
+                          <TextBlock Text="Browse..." FontSize="11" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- 2. TARGET GAME ASSET TO REPLACE (UAsset Mode) -->
+              <Expander x:Name="TargetPickerExpander" Classes="studioExpander" IsExpanded="True">
+                <Expander.Header>
+                  <Grid ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Stretch">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" Foreground="{DynamicResource KariAccent}" />
+                      <TextBlock Text="Target Game Asset" Classes="cardTitle" />
+                    </StackPanel>
+                    <Border x:Name="TargetStatusPill" Grid.Column="2"
+                            Background="{DynamicResource KariAccentTabBg}" BorderBrush="{DynamicResource KariAccentBorderSubtle}" BorderThickness="1"
+                            CornerRadius="4" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                      <TextBlock x:Name="TargetStatusText"
+                                 Text="Select target..."
+                                 FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccentText}"
+                                 TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                    </Border>
+                  </Grid>
+                </Expander.Header>
+
+                <StackPanel Spacing="7" Margin="0,8,0,0">
+                  <Grid ColumnDefinitions="*,118,Auto">
+                    <TextBox x:Name="TargetSearchBox"
+                             Classes="searchBox"
+                             Grid.Column="0"
+                             Margin="0,0,6,0"
+                             FontSize="11"
+                             Watermark="Search hero, skin, or SP ID..."
+                             TextChanged="OnTargetFilterChanged" />
+                    <ComboBox x:Name="TargetScopeCombo"
+                              Grid.Column="1"
+                              SelectedIndex="0"
+                              HorizontalAlignment="Stretch"
+                              SelectionChanged="OnTargetScopeChanged">
+                      <ComboBoxItem Content="Nameplates" />
+                      <ComboBoxItem Content="All Spine" />
+                      <ComboBoxItem Content="Common" />
+                      <ComboBoxItem Content="Activity" />
+                      <ComboBoxItem Content="Mall" />
+                      <ComboBoxItem Content="Moods" />
+                      <ComboBoxItem Content="Pendants" />
+                      <ComboBoxItem Content="System" />
+                    </ComboBox>
+                    <Button x:Name="ResetOriginalBtn"
+                            Grid.Column="2"
+                            Classes="studioBtn"
+                            IsVisible="False"
+                            Margin="6,0,0,0" Padding="7,4"
+                            Click="OnResetOriginalTargetClick"
+                            ToolTip.Tip="Reset to original asset">
+                      <TextBlock Text="Original" FontSize="10.5" />
+                    </Button>
+                  </Grid>
+
+                  <ListBox x:Name="TargetAssetListBox"
+                           Classes="inspectorList"
+                           Height="184"
+                           SelectionChanged="OnTargetSelectionChanged">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="views:TargetAssetRow">
+                        <Grid ColumnDefinitions="*,Auto" Margin="2,2">
+                          <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="Medium" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding AssetId}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Border Grid.Column="1" Background="{DynamicResource KariAccentTabBg}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CategoryBadge}" FontSize="10" Foreground="{DynamicResource KariAccentText}" />
+                          </Border>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Expander>
+
+              <!-- 3. PACKAGE FILES (UAsset Mode) -->
+              <Expander x:Name="UAssetOptionsExpander" Classes="studioExpander" IsExpanded="False">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Settings}" Foreground="#A78BFA" />
+                    <TextBlock Text="Package Files" Classes="cardTitle" />
+                  </StackPanel>
+                </Expander.Header>
+
+                <StackPanel Spacing="9" Margin="0,8,0,0">
+                  <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,6,Auto">
+                    <CheckBox x:Name="IncludeSkelCheck" Grid.Row="0" Grid.Column="0" Content="Spine Skeleton (.uasset)" IsChecked="True" />
+                    <CheckBox x:Name="IncludeAtlasCheck" Grid.Row="0" Grid.Column="2" Content="Spine Atlas (.uasset)" IsChecked="True" />
+                    <CheckBox x:Name="IncludeTexCheck" Grid.Row="2" Grid.Column="0" Content="Texture2D Pages" IsChecked="True" />
+                    <CheckBox x:Name="PreserveHierarchyCheck" Grid.Row="2" Grid.Column="2" Content="Game/Content/ tree" IsChecked="True" />
+                  </Grid>
+                </StackPanel>
+              </Expander>
+
+              <!-- 4. TIME RANGE & LOOP TRIM -->
+              <Expander x:Name="TimeRangeExpander" Classes="studioExpander" IsExpanded="False">
+                <Expander.Header>
+                  <Grid ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Stretch">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Clock}" Foreground="#5EEAD4" />
+                      <TextBlock Text="Time Range &amp; Loop Trim" Classes="cardTitle" />
+                    </StackPanel>
+                    <TextBlock x:Name="TimeRangeHeaderSummary"
+                               Grid.Column="2"
+                               Text="Full Loop"
+                               Margin="10,0,0,0"
+                               FontFamily="Consolas, Monospace" FontSize="10.5"
+                               Foreground="#94A3B8" VerticalAlignment="Center" />
+                  </Grid>
+                </Expander.Header>
+
+                <StackPanel Spacing="8" Margin="0,8,0,0">
+                  <CheckBox x:Name="TrimToWorkAreaCheck"
+                            Content="Trim export to Timeline Work Area"
+                            IsChecked="True"
+                            Foreground="#99F6E4"
+                            IsCheckedChanged="OnWorkAreaTrimChanged" />
+
+                  <Grid ColumnDefinitions="*,6,*,6,Auto">
+                    <kari:ScrubNumberBox Grid.Column="0" Label="In" LabelAccent="#5EEAD4"
+                                             Value="{Binding WorkAreaStart}" Minimum="0" Step="0.05" FormatString="0.00" Suffix="s" />
+                    <kari:ScrubNumberBox Grid.Column="2" Label="Out" LabelAccent="#5EEAD4"
+                                             Value="{Binding WorkAreaEnd}" Minimum="0.05" Step="0.05" FormatString="0.00" Suffix="s" />
+                    <Button Grid.Column="4" Classes="studioBtn" Command="{Binding ResetWorkAreaCommand}"
+                            Padding="8,4">
+                      <TextBlock Text="Full" FontSize="10.5" />
+                    </Button>
+                  </Grid>
+                </StackPanel>
+              </Expander>
+
+              <!-- 5. GIF ATLAS OPTIMIZER (Auto-visible when GIF clips exist) -->
+              <Expander x:Name="GifOptimizerExpander"
+                        Classes="studioExpander"
+                        IsVisible="False"
+                        IsExpanded="True"
+                        BorderBrush="#442DD4BF">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" />
+                    <TextBlock Text="GIF Atlas Optimizer" Classes="cardTitle" Foreground="#5EEAD4" />
+                  </StackPanel>
+                </Expander.Header>
+
+                <StackPanel Spacing="9" Margin="0,8,0,0">
+                  <!-- Compact Live GIF Bake Preview Card -->
+                  <Border Background="#0B0E14" BorderBrush="#263147" BorderThickness="1" CornerRadius="6" Height="134" ClipToBounds="True">
+                    <controls:GifBakePreviewControl x:Name="GifPreviewCanvas" />
+                  </Border>
+
+                  <!-- Live Page-Fit Status + Auto-Fit 1 Page Action -->
+                  <Border x:Name="GifStatsBanner"
+                          Background="#1A22C55E" BorderBrush="#5522C55E" BorderThickness="1"
+                          CornerRadius="5" Padding="9,6">
+                    <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                      <TextBlock x:Name="GifStatsText" Grid.Column="0"
+                                 Text="Analyzing..."
+                                 FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <Button x:Name="AutoFitBtn" Grid.Column="1"
+                              Classes="studioBtn"
+                              Content="Auto-Fit"
+                              FontSize="10.5" FontWeight="SemiBold"
+                              Padding="9,3" Margin="8,0,0,0"
+                              Click="OnGifAutoFitClick"
+                              ToolTip.Tip="Fit into 1 atlas page" />
+                    </Grid>
+                  </Border>
+
+                  <Grid ColumnDefinitions="108,*">
+                    <TextBlock Grid.Column="0" Text="Max Atlas Size" Classes="fieldLabel" />
+                    <ComboBox x:Name="GifMaxAtlasCombo" Grid.Column="1" SelectedIndex="1" HorizontalAlignment="Stretch" SelectionChanged="OnGifOptimizerChanged">
+                      <ComboBoxItem Content="2048 × 2048" />
+                      <ComboBoxItem Content="4096 × 4096" />
+                      <ComboBoxItem Content="1024 × 1024" />
+                    </ComboBox>
+                  </Grid>
+
+                  <StackPanel Spacing="2">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Target FPS" Classes="fieldLabel" />
+                      <TextBlock x:Name="GifFpsLabel" Grid.Column="1" Text="15 FPS" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
+                    </Grid>
+                    <Slider x:Name="GifFpsSlider" Minimum="5" Maximum="30" Value="15" kari:SliderReset.DefaultValue="15" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnGifSliderChanged" />
+                  </StackPanel>
+
+                  <StackPanel Spacing="2">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Resolution Scale" Classes="fieldLabel" />
+                      <TextBlock x:Name="GifScaleLabel" Grid.Column="1" Text="100%" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
+                    </Grid>
+                    <Slider x:Name="GifScaleSlider" Minimum="20" Maximum="100" Value="100" kari:SliderReset.DefaultValue="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGifSliderChanged" />
+                  </StackPanel>
+
+                  <StackPanel Spacing="2">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="Duplicate Threshold" Classes="fieldLabel" />
+                      <TextBlock x:Name="GifDedupLabel" Grid.Column="1" Text="1.5%" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
+                    </Grid>
+                    <Slider x:Name="GifDedupSlider" Minimum="0" Maximum="8" Value="1.5" kari:SliderReset.DefaultValue="1.5" TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="OnGifSliderChanged" />
+                  </StackPanel>
+
+                  <CheckBox x:Name="GifQuantizeCheck"
+                            Content="Color Quantize"
+                            IsCheckedChanged="OnGifQuantizeChanged" />
+                </StackPanel>
+              </Expander>
+
+              <!-- 6. QUICK MEDIA & SINGLE RAW FILE EXPORTS -->
+              <Expander Classes="studioExpander" IsExpanded="False">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.CodeFile}" Foreground="#94A3B8" />
+                    <TextBlock Text="Quick Media &amp; Single File Exports" Classes="cardTitle" />
+                  </StackPanel>
+                </Expander.Header>
+
+                <StackPanel Spacing="8" Margin="0,8,0,0">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="Rendered Previews" Classes="fieldLabel" />
+                    <CheckBox x:Name="ExportApplyWidgetCheck"
+                              Grid.Column="1"
+                              Content="With Widget"
+                              IsChecked="False"
+                              FontSize="11"
+                              Foreground="{DynamicResource KariAccentText}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,6,*,6,*">
+                    <Button Grid.Column="0" Classes="gridActionBtn" Click="OnQuickAnimatedGifClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#94A3B8" />
+                        <TextBlock Text="GIF" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Classes="gridActionBtn" Click="OnQuickPngSeqClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Image}" Foreground="#94A3B8" />
+                        <TextBlock Text="PNG Seq" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="4" Classes="gridActionBtn" Click="OnQuickFramePngClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Viewport}" Foreground="#94A3B8" />
+                        <TextBlock Text="Frame" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+
+                  <TextBlock Text="Single Raw Files" Classes="fieldLabel" Margin="0,2,0,0" />
+                  <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
+                    <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Click="OnQuickAtlasPngClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Image}" />
+                        <TextBlock Text="Atlas Page PNG" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Click="OnQuickSkelClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" />
+                        <TextBlock Text="Binary .skel" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="2" Grid.Column="0" Classes="gridActionBtn" Click="OnQuickSpineJsonClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.CodeFile}" />
+                        <TextBlock Text="Spine .json" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Click="OnQuickAtlasTextClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" />
+                        <TextBlock Text="Raw .atlas Text" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                </StackPanel>
+              </Expander>
+
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Panel>
+</UserControl>

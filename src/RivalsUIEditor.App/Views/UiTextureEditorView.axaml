@@ -1,0 +1,337 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:RivalsUIEditor.App.Controls"
+             xmlns:kari="using:Kari.UI.Controls"
+             xmlns:views="using:RivalsUIEditor.App.Views"
+             xmlns:vm="using:RivalsUIEditor.App.ViewModels"
+             x:Class="RivalsUIEditor.App.Views.UiTextureEditorView"
+             x:DataType="vm:UiTextureWorkspaceViewModel"
+             DragDrop.AllowDrop="True">
+
+  <Grid ColumnDefinitions="*,340" Background="#111520">
+
+    <!-- =================================================================== -->
+    <!-- LEFT/CENTER: LIVE PREVIEW VIEWPORT + COMPACT TOOLBAR                -->
+    <!-- =================================================================== -->
+    <DockPanel Grid.Column="0" LastChildFill="True">
+      <!-- Top Preview Bar -->
+      <Border DockPanel.Dock="Top"
+              Background="#161A24"
+              BorderBrush="#252B3B"
+              BorderThickness="0,0,0,1"
+              Padding="12,7">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Background="{DynamicResource KariAccentTint}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding AssetBadge}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource KariAccentText}" />
+            </Border>
+            <TextBlock Text="{Binding AssetTitle}" FontSize="13" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding AssetSubtitle}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="4,0,0,0" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <CheckBox Content="Full Sheet"
+                      IsChecked="{Binding ShowFullSheet}"
+                      IsVisible="{Binding IsFlipbook}" />
+            <CheckBox Content="Grid"
+                      IsChecked="{Binding ShowGridOverlay}"
+                      IsVisible="{Binding ShowGridToggle}" />
+            <ToggleButton Classes="overlayChip"
+                          Height="26" Padding="8,2"
+                          IsVisible="{Binding CanShowWidgetPreview}"
+                          IsChecked="{Binding ShowWidgetPreview}"
+                          ToolTip.Tip="Preview inside the real in-game WBP_Nameplate_V2 widget">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" />
+                <TextBlock Text="Widget" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <ToggleButton Classes="studioBtn"
+                          IsChecked="{Binding ShowOriginal}"
+                          Content="Before / Original"
+                          ToolTip.Tip="Toggle between your edited texture and the original game texture" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- In-Game Nameplate Widget Options Strip (Static Banners when Widget Preview is enabled) -->
+      <views:UiWidgetControlBar DockPanel.Dock="Top"
+                                IsVisible="{Binding IsWidgetPreviewActive}" />
+
+      <!-- Bottom Studio Transport & Playhead Scrubber Bar (Flipbook / Animated Sprays & Emojis Only) -->
+      <Border DockPanel.Dock="Bottom"
+              IsVisible="{Binding IsFlipbook}"
+              Background="#161922"
+              BorderBrush="#252B3B"
+              BorderThickness="0,1,0,0"
+              Padding="12,8">
+        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+          <!-- Row 0: Timecode | Playhead Scrubber | Grid/FPS Pill -->
+          <Border Grid.Row="0" Grid.Column="0"
+                  Background="#12151D" BorderBrush="#262D3F" BorderThickness="1"
+                  CornerRadius="5" Padding="8,4" Margin="0,0,10,6" VerticalAlignment="Center">
+            <TextBlock Text="{Binding TimeReadoutText}"
+                       FontFamily="Consolas, Monospace" FontSize="11"
+                       Foreground="#E2E8F0" MinWidth="175" />
+          </Border>
+
+          <controls:PlayheadScrubberControl x:Name="FlipbookPlayheadScrubber"
+                                            Grid.Row="0" Grid.Column="1"
+                                            CurrentTime="{Binding PlaybackTime, Mode=TwoWay}"
+                                            Duration="{Binding PlaybackDuration}"
+                                            Fps="{Binding PlaybackFps}"
+                                            Margin="0,0,10,6"
+                                            VerticalAlignment="Center" />
+
+          <Border Grid.Row="0" Grid.Column="2"
+                  Background="#1A2233" BorderBrush="#2E3A54" BorderThickness="1"
+                  CornerRadius="5" Padding="8,4" Margin="0,0,0,6" VerticalAlignment="Center">
+            <TextBlock Text="{Binding GridReadoutText}"
+                       FontFamily="Consolas, Monospace" FontSize="10.5"
+                       Foreground="#CBD5E1" />
+          </Border>
+
+          <!-- Row 1: Centered Borderless Playback Transport -->
+          <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
+                      Orientation="Horizontal" Spacing="2"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Button Classes="transportBtn" Command="{Binding JumpToFirstFrameCommand}" ToolTip.Tip="First Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.FirstFrame}" />
+            </Button>
+            <Button Classes="transportBtn" Command="{Binding StepBackwardCommand}" ToolTip.Tip="Previous Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.PrevFrame}" />
+            </Button>
+            <Button Classes="playHero" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause">
+              <Grid>
+                <PathIcon Width="13" Height="13" Margin="1.5,0,0,0" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+              </Grid>
+            </Button>
+            <Button Classes="transportBtn" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.NextFrame}" />
+            </Button>
+            <Button Classes="transportBtn" Command="{Binding JumpToLastFrameCommand}" ToolTip.Tip="Last Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.LastFrame}" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Center SkiaSharp Preview Canvas -->
+      <Panel Background="#111520">
+        <controls:UiTexturePreviewControl x:Name="PreviewControl" />
+
+        <!-- External Drag-and-Drop Overlay -->
+        <Border x:Name="UiTextureDropOverlay"
+                IsVisible="False"
+                IsHitTestVisible="False"
+                Margin="12"
+                CornerRadius="10"
+                Background="#CC0E1524"
+                BorderBrush="{DynamicResource KariAccent}"
+                BorderThickness="2">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+            <PathIcon Width="28" Height="28" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" HorizontalAlignment="Center" />
+            <TextBlock x:Name="UiTextureDropLabel"
+                       Text="Drop PNG to replace texture"
+                       FontSize="13" FontWeight="SemiBold" Foreground="#F1F5F9"
+                       HorizontalAlignment="Center" />
+            <TextBlock x:Name="UiTextureDropSubLabel"
+                       Text="Automatically fits and updates paired game textures"
+                       FontSize="11" Foreground="#94A3B8"
+                       HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </Panel>
+    </DockPanel>
+
+    <!-- =================================================================== -->
+    <!-- RIGHT SIDEBAR: MEDIA, FRAMING & PAIRED TEXTURE SLOTS                -->
+    <!-- =================================================================== -->
+    <Border Grid.Column="1"
+            Background="#161A24"
+            BorderBrush="#252B3B"
+            BorderThickness="1,0,0,0">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="10" Margin="12">
+
+          <!-- 1. IMPORT & MEDIA CARD -->
+          <Border Classes="inspectorCard">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Replace Media" Classes="cardTitle" />
+
+              <!-- Static Banner / Static Image Actions -->
+              <Grid ColumnDefinitions="*,6,*" IsVisible="{Binding !IsFlipbook}">
+                <Button Grid.Column="0" Classes="gridActionBtn" Click="OnImportMediaClick" ToolTip.Tip="Select a replacement image (or drag &amp; drop onto preview)">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" />
+                    <TextBlock Text="Replace Image..." />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="gridActionBtn" Click="OnSavePngClick">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="#94A3B8" />
+                    <TextBlock Text="Save PNG" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+
+              <!-- Flipbook / Sprite-Sheet Actions -->
+              <StackPanel Spacing="6" IsVisible="{Binding IsFlipbook}">
+                <Grid ColumnDefinitions="*,6,*">
+                  <Button Grid.Column="0" Classes="gridActionBtn" Click="OnImportMediaClick" ToolTip.Tip="Import GIF, MP4/WebM/MOV video, or image (or drag &amp; drop onto preview)">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="{DynamicResource KariAccent}" />
+                      <TextBlock Text="Import GIF / Video" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="2" Classes="gridActionBtn" Click="OnImportPngFolderClick" ToolTip.Tip="Import a folder of sequential PNG frames">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Repack}" Foreground="#94A3B8" />
+                      <TextBlock Text="PNG Folder..." />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid ColumnDefinitions="*,6,*">
+                  <Button Grid.Column="0" Classes="gridActionBtn" Click="OnUnpackFramesClick" ToolTip.Tip="Slice current sheet into individual frame PNGs">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="#94A3B8" />
+                      <TextBlock Text="Unpack Frames" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="2" Classes="gridActionBtn" Click="OnSavePngClick" ToolTip.Tip="Save full sprite sheet as PNG">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="#94A3B8" />
+                      <TextBlock Text="Save Sheet PNG" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+
+                <!-- FFmpeg WinGet 1-Click Installer (only shown when FFmpeg is missing) -->
+                <Border Background="#121724"
+                        BorderBrush="#283248"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,6"
+                        IsVisible="{Binding !HasFfmpeg}">
+                  <StackPanel Spacing="5">
+                    <TextBlock Text="{Binding FfmpegStatusText}" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" />
+                    <Button Classes="gridActionBtn"
+                            IsEnabled="{Binding !IsInstallingFfmpeg}"
+                            Command="{Binding InstallFfmpegViaWingetCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="{DynamicResource KariAccent}" />
+                        <TextBlock Text="Install FFmpeg via WinGet" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <Button Classes="gridActionBtn danger" Command="{Binding ResetToOriginalCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Refresh}" />
+                  <TextBlock Text="Reset to Original" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <!-- 2. FRAMING & GRID CARD -->
+          <Border Classes="inspectorCard">
+            <StackPanel Spacing="7">
+              <TextBlock Text="Framing &amp; Layout" Classes="cardTitle" />
+
+              <Grid ColumnDefinitions="72,*">
+                <TextBlock Grid.Column="0" Text="Fit Mode" Classes="fieldLabel" />
+                <ComboBox Grid.Column="1" SelectedIndex="{Binding FitModeIndex}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="Fill &amp; Crop" />
+                  <ComboBoxItem Content="Fit (Contain)" />
+                  <ComboBoxItem Content="Stretch" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="72,*,36">
+                <TextBlock Grid.Column="0" Text="Zoom" Classes="fieldLabel" />
+                <Slider Grid.Column="1" Minimum="0.25" Maximum="3.0" Value="{Binding Zoom}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
+                <TextBlock Grid.Column="2" Text="{Binding Zoom, StringFormat='{}{0:0.##}×'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+
+              <Grid ColumnDefinitions="72,*,36">
+                <TextBlock Grid.Column="0" Text="Pan X" Classes="fieldLabel" />
+                <Slider Grid.Column="1" Minimum="-1.0" Maximum="1.0" Value="{Binding PanX}" kari:SliderReset.DefaultValue="0.0" Margin="0,0,6,0" />
+                <TextBlock Grid.Column="2" Text="{Binding PanX, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+
+              <Grid ColumnDefinitions="72,*,36">
+                <TextBlock Grid.Column="0" Text="Pan Y" Classes="fieldLabel" />
+                <Slider Grid.Column="1" Minimum="-1.0" Maximum="1.0" Value="{Binding PanY}" kari:SliderReset.DefaultValue="0.0" Margin="0,0,6,0" />
+                <TextBlock Grid.Column="2" Text="{Binding PanY, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+
+              <!-- Frame Range Trim (Flipbooks with multi-frame source GIF/video/sequence) -->
+              <StackPanel Spacing="5" IsVisible="{Binding HasMultiSourceFrames}" Margin="0,4,0,0">
+                <Border Height="1" Background="#242C3E" Margin="0,0,0,2" />
+                <Grid ColumnDefinitions="72,*,32">
+                  <TextBlock Grid.Column="0" Text="Trim Start" Classes="fieldLabel" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaxSourceFrameIndex}" Value="{Binding TrimStartFrame}" TickFrequency="1" IsSnapToTickEnabled="True" kari:SliderReset.DefaultValue="0" Margin="0,0,6,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding TrimStartFrame}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+                <Grid ColumnDefinitions="72,*,32">
+                  <TextBlock Grid.Column="0" Text="Trim End" Classes="fieldLabel" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="{Binding MaxSourceFrameIndex}" Value="{Binding TrimEndFrame}" TickFrequency="1" IsSnapToTickEnabled="True" kari:SliderReset.DefaultValue="{Binding MaxSourceFrameIndex}" Margin="0,0,6,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding TrimEndFrame}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 3. PAIRED TEXTURE SLOTS CARD -->
+          <Border Classes="inspectorCard">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="Paired Game Textures" Classes="cardTitle" />
+                <Button Grid.Column="1" Classes="studioBtn" Click="OnReplaceSelectedSlotClick" Padding="7,3" ToolTip.Tip="Replace only the selected texture slot independently">
+                  <TextBlock Text="Override Slot..." FontSize="10.5" />
+                </Button>
+              </Grid>
+
+              <ListBox Classes="inspectorList"
+                       ItemsSource="{Binding SlotRows}"
+                       SelectedItem="{Binding SelectedSlotRow}"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:UiTextureSlotRowViewModel">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="2,2" ToolTip.Tip="{Binding PackagePath}">
+                      <StackPanel Grid.Column="0" Spacing="1">
+                        <TextBlock Text="{Binding Role}" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                        <TextBlock Text="{Binding DimensionsText}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#94A3B8" />
+                      </StackPanel>
+                      <Border Grid.Column="1"
+                              IsVisible="{Binding IsModified}"
+                              Background="{DynamicResource KariAccentTint}"
+                              CornerRadius="3"
+                              Padding="5,1"
+                              Margin="0,0,6,0"
+                              VerticalAlignment="Center">
+                        <TextBlock Text="EDITED" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource KariAccentText}" />
+                      </Border>
+                      <CheckBox Grid.Column="2"
+                                Content="Auto"
+                                FontSize="10"
+                                IsVisible="{Binding CanAutoGenerate}"
+                                IsChecked="{Binding AutoGenerateFromPrimary}"
+                                ToolTip.Tip="Auto-generate this paired texture from the primary image/sheet" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+  </Grid>
+</UserControl>

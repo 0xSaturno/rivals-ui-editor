@@ -1,0 +1,105 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+
+namespace RivalsUIEditor.App.Views;
+
+public sealed record ShortcutItem(string Action, params string[] Keys);
+public sealed record ShortcutGroup(string Title, params ShortcutItem[] Items);
+
+/// <summary>F1 cheat sheet. Lists what <c>MainWindow.OnMainKeyDown</c> and the viewport/timeline controls handle.</summary>
+public partial class ShortcutsOverlay : UserControl
+{
+    private IInputElement? _previousFocus;
+
+    public ShortcutsOverlay()
+    {
+        InitializeComponent();
+
+        LeftGroups.ItemsSource = new ShortcutGroup[]
+        {
+            new("General",
+                new("Show or close this list", "F1"),
+                new("Save project", "Ctrl+S"),
+                new("Save project as", "Ctrl+Shift+S"),
+                new("Open the Export page", "Ctrl+E"),
+                new("Undo", "Ctrl+Z"),
+                new("Redo", "Ctrl+Y", "Ctrl+Shift+Z"),
+                new("Switch Animate / Rig mode", "Ctrl+Tab"),
+                new("Rename selected layer or bone", "F2")),
+            new("Tools",
+                new("Select", "Q"),
+                new("Move", "V"),
+                new("Rotate", "C"),
+                new("Scale", "X"),
+                new("Shear", "Z"),
+                new("Edit mesh", "M"),
+                new("Paint weights", "G"),
+                new("Create bone", "N"),
+                new("Auto-IK on / off", "I"),
+                new("Nudge bone 10 px (Move tool)", "Arrows"),
+                new("Nudge bone 1 px (Move tool)", "Shift+Arrows"),
+                new("Reset bone to setup pose", "Ctrl+Shift+J"))
+        };
+
+        RightGroups.ItemsSource = new ShortcutGroup[]
+        {
+            new("Playback and keyframes",
+                new("Play / pause", "Space"),
+                new("Previous / next frame", "←", "→"),
+                new("Set work area start / end", "[", "]"),
+                new("Key all edited properties", "K"),
+                new("Key the active tool's property", "L"),
+                new("Copy / paste keyframes", "Ctrl+C", "Ctrl+V"),
+                new("Select all keyframes (pointer over timeline)", "Ctrl+A"),
+                new("Delete selected keyframes", "Delete"),
+                new("Clear keyframe selection", "Esc"),
+                new("Split GIF clip", "Ctrl+K")),
+            new("View",
+                new("Zoom to fit", "Ctrl+Shift+F"),
+                new("Zoom to 100%", "Ctrl+F"),
+                new("Stats HUD", "F3")),
+            new("Mouse",
+                new("Pan viewport or timeline", "Right-drag", "Middle-drag"),
+                new("Zoom viewport", "Wheel"),
+                new("Zoom timeline", "Ctrl+Wheel"),
+                new("Box-select keyframes", "Ctrl+Drag"),
+                new("Scrub between frames", "Shift+Drag"),
+                new("Stretch GIF clip speed", "Alt+Drag edge"),
+                new("Number box: fine / coarse", "Shift+Drag", "Alt+Drag"))
+        };
+    }
+
+    public void Toggle()
+    {
+        if (IsVisible)
+        {
+            IsVisible = false;
+            _previousFocus?.Focus();
+            _previousFocus = null;
+            return;
+        }
+
+        _previousFocus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        IsVisible = true;
+        Focus();
+    }
+
+    /// <summary>Runs before any other key handler. While open, no shortcut reaches the editor behind it.</summary>
+    public void HandlePreviewKey(KeyEventArgs e)
+    {
+        bool plain = e.KeyModifiers == KeyModifiers.None;
+        if (plain && (e.Key == Key.F1 || (IsVisible && e.Key == Key.Escape)))
+        {
+            Toggle();
+            e.Handled = true;
+        }
+        else if (IsVisible && !e.KeyModifiers.HasFlag(KeyModifiers.Alt)) // Alt+F4 must still close the app
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnBackdropPressed(object? sender, PointerPressedEventArgs e) => Toggle();
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Toggle();
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <rect id="background" width="64" height="64" rx="14" fill="#161C2B"/>
+  <path id="plate" d="M13 19 H59 L51 47 H5 Z" fill="#0EA5E9" stroke="#0EA5E9" stroke-width="4" stroke-linejoin="round"/>
+  <path id="brush-outline" d="M29 26 L46 11 Q53 13 60 6 L41 38 Q38 29 29 26 Z M25 30 Q35 33 38 42 Q32 56 5 58 Q13 51 14 43 Q16 33 25 30 Z" fill="#161C2B" stroke="#161C2B" stroke-width="7" stroke-linejoin="round"/>
+  <path id="brush" d="M29 26 L46 11 Q53 13 60 6 L41 38 Q38 29 29 26 Z M25 30 Q35 33 38 42 Q32 56 5 58 Q13 51 14 43 Q16 33 25 30 Z" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,148 @@
+<kari:KariWindow xmlns="https://github.com/avaloniaui"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:kari="using:Kari.UI.Controls"
+                 x:Class="RivalsUIEditor.App.Views.SettingsWindow"
+                 Title="Settings"
+                 Icon="/Assets/app.ico"
+                 TitleBarHeight="34"
+                 ShowAsDialog="True"
+                 Width="700" Height="620"
+                 CanResize="False"
+                 Background="#0E1118"
+                 WindowStartupLocation="CenterOwner">
+
+  <DockPanel Background="#0E1118">
+
+    <!-- =================================================================== -->
+    <!-- STICKY BOTTOM ACTION FOOTER                                         -->
+    <!-- =================================================================== -->
+    <Border DockPanel.Dock="Bottom"
+            Background="#131720"
+            BorderBrush="#252C3E"
+            BorderThickness="0,1,0,0"
+            Padding="20,12">
+      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+        <Button Classes="studioBtn" Click="OnCancelClick" Padding="16,7" CornerRadius="7">
+          <TextBlock Text="Cancel" FontSize="12" VerticalAlignment="Center" />
+        </Button>
+        <Button Classes="exportHeroBtn" Click="OnSaveClick" Padding="18,7">
+          <TextBlock Text="Save" FontSize="12" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <!-- =================================================================== -->
+    <!-- SCROLLABLE SETTINGS CARDS                                           -->
+    <!-- =================================================================== -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="20,14">
+      <StackPanel Spacing="12">
+
+        <!-- 1. APPEARANCE / THEME ACCENT CARD -->
+        <kari:KariCard Header="Appearance"
+                       Icon="{StaticResource KariIcon.Palette}"
+                       Padding="14,13">
+          <kari:KariAccentPicker x:Name="AccentPicker" />
+        </kari:KariCard>
+
+        <!-- 2. GAME PACKAGES CARD -->
+        <kari:KariCard Header="Game Packages"
+                       Icon="{StaticResource Icon.OpenFile}"
+                       Padding="14,13">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBox x:Name="PaksPathBox" Grid.Column="0" Margin="0,0,8,0"
+                       FontSize="11.5"
+                       Watermark="D:\Games\...\Content\Paks" />
+              <Button Grid.Column="1" Classes="studioBtn" Margin="0,0,6,0" Padding="10,6"
+                      Click="OnAutoDetectPaksClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.SearchReplace}" Foreground="{DynamicResource KariAccent}" />
+                  <TextBlock Text="Auto-Detect" FontSize="11.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="studioBtn" Padding="10,6" Click="OnBrowsePaksClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="#94A3B8" />
+                  <TextBlock Text="Browse..." FontSize="11.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <Border x:Name="PaksFeedbackBox" IsVisible="False"
+                    Background="#101521" BorderBrush="#242C3E" BorderThickness="1"
+                    CornerRadius="6" Padding="9,6">
+              <TextBlock x:Name="PaksStatusText" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </kari:KariCard>
+
+        <!-- 3. PROPERTY MAPPINGS (.USMAP) CARD -->
+        <kari:KariCard Header="Property Mappings"
+                       Icon="{StaticResource Icon.CodeFile}"
+                       Padding="14,13">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBox x:Name="UsmapPathBox" Grid.Column="0" Margin="0,0,8,0"
+                       FontSize="11.5"
+                       Watermark="Auto-fetched from remote mappings repository" />
+              <Button x:Name="FetchUsmapBtn" Grid.Column="1" Classes="studioBtn" Margin="0,0,6,0" Padding="10,6"
+                      Click="OnFetchUsmapClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <kari:KariSpinner x:Name="FetchUsmapSpinner" Width="14" Height="14" StrokeThickness="1.15"
+                                    IsActive="False" IsVisible="False" />
+                  <PathIcon x:Name="FetchUsmapIcon" Classes="xs" Data="{StaticResource Icon.Refresh}" Foreground="{DynamicResource KariAccent}" />
+                  <TextBlock Text="Fetch Latest" FontSize="11.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="studioBtn" Padding="10,6" Click="OnBrowseUsmapClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="#94A3B8" />
+                  <TextBlock Text="Browse..." FontSize="11.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <Border x:Name="UsmapFeedbackBox" IsVisible="False"
+                    Background="#101521" BorderBrush="#242C3E" BorderThickness="1"
+                    CornerRadius="6" Padding="9,6">
+              <TextBlock x:Name="UsmapStatusText" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+            </Border>
+
+            <Border Height="1" Background="#1E2536" Margin="0,2" />
+
+            <CheckBox x:Name="AutoFetchUsmapCheck"
+                      Content="Auto-fetch latest mappings on startup" />
+          </StackPanel>
+        </kari:KariCard>
+
+        <!-- 4. STORAGE CARD -->
+        <kari:KariCard Header="Storage"
+                       Icon="{StaticResource Icon.Mixer}"
+                       Padding="14,13">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="Local Thumbnail Cache" FontSize="11.5" FontWeight="Medium" Foreground="#E2E8F0" />
+              <TextBlock x:Name="CacheInfoText" Text="Calculating cache size..." FontSize="10.5" Foreground="#64748B" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button x:Name="ClearCacheBtn" Classes="studioBtn danger" Padding="10,5" Click="OnClearCacheClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" />
+                  <TextBlock Text="Clear Cache" FontSize="11" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="studioBtn" Padding="10,5" Click="OnOpenConfigFolderClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="#94A3B8" />
+                  <TextBlock Text="Config Folder" FontSize="11" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </kari:KariCard>
+
+      </StackPanel>
+    </ScrollViewer>
+
+  </DockPanel>
+</kari:KariWindow>

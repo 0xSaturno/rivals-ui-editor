@@ -1,0 +1,1929 @@
+<kari:KariWindow xmlns="https://github.com/avaloniaui"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:controls="using:RivalsUIEditor.App.Controls"
+                 xmlns:kari="using:Kari.UI.Controls"
+                 xmlns:views="using:RivalsUIEditor.App.Views"
+                 xmlns:vm="using:RivalsUIEditor.App.ViewModels"
+                 x:Class="RivalsUIEditor.App.Views.MainWindow"
+                 x:DataType="vm:MainViewModel"
+                 Title="Rivals UI Editor"
+                 Icon="/Assets/app.ico"
+                 TitleBarHeight="32"
+                 Width="1540" Height="940"
+                 MinWidth="1080" MinHeight="680"
+                 WindowStartupLocation="CenterScreen">
+
+  <Panel>
+  <DockPanel>
+    <!-- =================================================================== -->
+    <!-- TOP APPLICATION BAR                                                 -->
+    <!-- =================================================================== -->
+    <Border DockPanel.Dock="Top"
+            Background="#161922"
+            BorderBrush="#252B3B"
+            BorderThickness="0,0,0,1"
+            Padding="12,6">
+      <Grid ColumnDefinitions="Auto,*,Auto" Height="30">
+        <!-- Left: Segmented View Switch + Quick Undo/Redo -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="segmentedGroup" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="overlayChip" Classes.active="{Binding IsExplorerView}" Click="OnSwitchToExplorerClick" Height="24" Padding="10,0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Grid}" />
+                  <TextBlock Text="Explorer" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsEditorView}" Click="OnSwitchToViewerClick" Height="24" Padding="10,0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Viewport}" />
+                  <TextBlock Text="Editor" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsExportView}" Click="OnSwitchToExportClick" Height="24" Padding="10,0"
+                      ToolTip.Tip="Export (Ctrl+E)">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Export}" />
+                  <TextBlock Text="Export" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Width="1" Height="18" Background="#24FFFFFF" VerticalAlignment="Center" IsVisible="{Binding ShowSpineHeaderUndoControls}" />
+
+          <Border Classes="segmentedGroup" VerticalAlignment="Center" IsVisible="{Binding ShowSpineHeaderUndoControls}">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="iconTool" Width="26" Height="24" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTooltip}">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.Undo}" />
+              </Button>
+              <Button Classes="iconTool" Width="26" Height="24" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{Binding RedoTooltip}">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.Redo}" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Center: Segmented Authoring Mode Switch + Active Asset Title (Spine context only) -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    IsVisible="{Binding ShowSpineHeaderRigControls}">
+          <Border Classes="transportDeck"
+                  kari:KariSlideHighlight.Enabled="True"
+                  IsVisible="{Binding IsSpineEditorView}"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="modeSegBtn animateMode"
+                      Classes.active="{Binding IsAnimateMode}"
+                      Command="{Binding SetEditorModeCommand}"
+                      CommandParameter="Animate"
+                      ToolTip.Tip="Animate (Ctrl+Tab)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.AnimateMode}" />
+                  <TextBlock Text="Animate" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="modeSegBtn rigMode"
+                      Classes.active="{Binding IsRigMode}"
+                      Command="{Binding SetEditorModeCommand}"
+                      CommandParameter="Rig"
+                      ToolTip.Tip="Rig / Bind Pose (Ctrl+Tab)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.RigMode}" />
+                  <TextBlock Text="Rig" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Width="1" Height="18" Background="#28FFFFFF" VerticalAlignment="Center" Margin="2,0" IsVisible="{Binding IsSpineEditorView}" />
+          <TextBlock Text="{Binding ActiveAssetTitle}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Right: Unified Project Capsule (New | Open | Save) + Global Settings -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="segmentedGroup" VerticalAlignment="Center" IsVisible="{Binding IsSpineHeaderContext}">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="overlayChip"
+                      Command="{Binding NewNameplateTemplateCommand}"
+                      Height="24"
+                      Padding="9,0"
+                      ToolTip.Tip="Create a new blank Spine nameplate template">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Template}" Foreground="{DynamicResource KariAccent}" />
+                  <TextBlock Text="New" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip"
+                      Click="OnOpenFileClick"
+                      Height="24"
+                      Padding="9,0"
+                      ToolTip.Tip="Open Project (.ruiproj) or Spine JSON">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.OpenFile}" />
+                  <TextBlock Text="Open" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip"
+                      Click="OnSaveProjectClick"
+                      IsEnabled="{Binding HasLoadedRig}"
+                      Height="24"
+                      Padding="9,0"
+                      ToolTip.Tip="Save Project (Ctrl+S) · Save As (Ctrl+Shift+S)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Project}" />
+                  <TextBlock Text="Save" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Width="1" Height="18" Background="#24FFFFFF" VerticalAlignment="Center" IsVisible="{Binding IsSpineHeaderContext}" />
+
+          <Button Classes="iconTool" Click="OnShowShortcutsClick" ToolTip.Tip="Keyboard Shortcuts (F1)">
+            <PathIcon Classes="md" Data="{StaticResource Icon.Shortcuts}" />
+          </Button>
+          <Button Classes="iconTool" Click="OnOpenSettingsClick" ToolTip.Tip="Settings">
+            <PathIcon Classes="md" Data="{StaticResource Icon.Settings}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- =================================================================== -->
+    <!-- BOTTOM STATUS BAR                                                   -->
+    <!-- =================================================================== -->
+    <Border DockPanel.Dock="Bottom"
+            Background="#13161E"
+            BorderBrush="#252B3B"
+            BorderThickness="0,1,0,0"
+            Padding="12,4">
+      <Grid ColumnDefinitions="Auto,*">
+        <kari:KariSpinner Grid.Column="0"
+                          Width="15" Height="15"
+                          StrokeThickness="1.2"
+                          Margin="0,0,7,0"
+                          IsActive="{Binding IsBusy}"
+                          IsVisible="{Binding IsBusy}" />
+        <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="11" Opacity="0.85" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+
+    <!-- =================================================================== -->
+    <!-- MAIN CONTENT: EXPLORER (0), EDITOR (1), OR EXPORT PAGE (2)          -->
+    <!-- =================================================================== -->
+    <Grid>
+      <!-- VIEW 0: EXPLORER -->
+      <DockPanel x:Name="ExplorerViewPanel" IsVisible="{Binding IsExplorerView}">
+        <Border DockPanel.Dock="Top" Padding="14,10,14,8"
+                Background="#181C26"
+                BorderBrush="#252B3B"
+                BorderThickness="0,0,0,1">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,320,*,Auto" MinHeight="32">
+              <!-- Asset Type Switcher (Spine Animated | Static Banners | Sprays | Emojis | Champion Icons) -->
+              <Border Grid.Column="0" Classes="segmentedGroup" Margin="0,0,10,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerSpineMode}"
+                          Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="0"
+                          Content="Spine Animated" FontWeight="SemiBold" Padding="9,4" />
+                  <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerBannersTab}"
+                          Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="1"
+                          Content="Static Banners" FontWeight="SemiBold" Padding="9,4" />
+                  <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerSpraysTab}"
+                          Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="2"
+                          Content="Sprays" FontWeight="SemiBold" Padding="9,4" />
+                  <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerEmojisTab}"
+                          Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="3"
+                          Content="Emojis" FontWeight="SemiBold" Padding="9,4" />
+                  <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerChampionIconsTab}"
+                          Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="4"
+                          Content="Champion Icons" FontWeight="SemiBold" Padding="9,4" />
+                </StackPanel>
+              </Border>
+
+              <!-- Search Box (Spine mode vs UI Texture mode) -->
+              <TextBox Grid.Column="1"
+                       Classes="searchBox"
+                       IsVisible="{Binding IsExplorerSpineMode}"
+                       Text="{Binding SearchQuery}"
+                       Margin="0,0,10,0"
+                       VerticalAlignment="Center"
+                       Watermark="Search hero, skin name, or ID (e.g. Storm, Abyssal)..." />
+              <TextBox Grid.Column="1"
+                       Classes="searchBox"
+                       IsVisible="{Binding IsExplorerUiTextureMode}"
+                       Text="{Binding UiTextures.SearchQuery}"
+                       Margin="0,0,10,0"
+                       VerticalAlignment="Center"
+                       Watermark="Search banner, spray, emoji, or champion icon..." />
+
+              <!-- Counts -->
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="6,0">
+                <TextBlock IsVisible="{Binding IsExplorerSpineMode}" VerticalAlignment="Center" FontSize="11.5" Opacity="0.7" Margin="0,1,0,0">
+                  <Run Text="{Binding FilteredCatalogCount}" FontWeight="SemiBold" />
+                  <Run Text=" / " />
+                  <Run Text="{Binding TotalCatalogCount}" />
+                </TextBlock>
+                <TextBlock IsVisible="{Binding IsExplorerUiTextureMode}" VerticalAlignment="Center" FontSize="11.5" Opacity="0.7" Margin="0,1,0,0">
+                  <Run Text="{Binding UiTextures.FilteredCount}" FontWeight="SemiBold" />
+                  <Run Text=" / " />
+                  <Run Text="{Binding UiTextures.TotalCount}" />
+                </TextBlock>
+              </StackPanel>
+
+              <Button Grid.Column="3" Classes="studioBtn" VerticalAlignment="Center" Command="{Binding ReloadActiveSourceCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Refresh}" />
+                  <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <!-- Horizontal Hero / Group Scroller with In-Game Nameplate Icons (Spine, Static Banners & Sprays) -->
+            <ScrollViewer x:Name="HeroScroller"
+                          IsVisible="{Binding ShowExplorerHeroScroller}"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled"
+                          Padding="0,2,0,8"
+                          PointerWheelChanged="OnHeroScrollerPointerWheelChanged">
+              <ItemsRepeater ItemsSource="{Binding HeroCategories}"
+                             ElementPrepared="OnHeroCategoryPrepared">
+                <ItemsRepeater.Layout>
+                  <StackLayout Orientation="Horizontal" Spacing="8" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HeroCategoryItemViewModel">
+                    <Button Classes="heroFilterChip"
+                            Classes.active="{Binding IsSelected}"
+                            Click="OnHeroCategoryClick"
+                            Tag="{Binding}"
+                            ToolTip.Tip="{Binding Name}">
+                      <StackPanel Spacing="5" HorizontalAlignment="Center" Margin="0,2,0,0">
+                        <Panel Width="92" Height="92" HorizontalAlignment="Center">
+                          <Border Classes="heroIconClip"
+                                  CornerRadius="10"
+                                  Background="#10131B"
+                                  ClipToBounds="True">
+                            <Panel>
+                              <Image Source="{Binding Icon}"
+                                     Stretch="UniformToFill"
+                                     IsVisible="{Binding HasIcon}" />
+                              <PathIcon Width="32" Height="32"
+                                        Data="{StaticResource Icon.Grid}"
+                                        Foreground="{DynamicResource KariAccent}"
+                                        IsVisible="{Binding IsAll}" />
+                              <PathIcon Width="32" Height="32"
+                                        Data="{StaticResource Icon.Layers3D}"
+                                        Foreground="#A78BFA"
+                                        IsVisible="{Binding IsNonHeroGroup}" />
+                              <PathIcon Width="32" Height="32"
+                                        Data="{StaticResource Icon.Silhouette}"
+                                        Foreground="#64748B"
+                                        IsVisible="{Binding IsHeroFallback}" />
+                            </Panel>
+                          </Border>
+                          <Border Classes="heroIconFrame"
+                                  Classes.active="{Binding IsSelected}"
+                                  CornerRadius="10"
+                                  IsHitTestVisible="False" />
+                        </Panel>
+                        <TextBlock Text="{Binding Name}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="94"
+                                   HorizontalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+              </ItemsRepeater>
+            </ScrollViewer>
+
+            <!-- Unified Explorer Filter Chips (All 4 Asset Types) -->
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeAll}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="All" Margin="0,0,4,0">
+                <TextBlock Text="All" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeFavorites}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Favorites" Margin="0,0,4,0">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Star}" Foreground="#FBBF24" />
+                  <TextBlock Text="Favorites" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeRecent}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Recent" Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Clock}" />
+                  <TextBlock Text="Recent" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+
+              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding ShowExplorerQualityChips}" />
+
+              <!-- Spine-specific Category Chips -->
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeNameplates}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Nameplates" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
+                <TextBlock Text="Nameplates" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeMall}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Mall" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
+                <TextBlock Text="Mall" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeMoods}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Moods" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
+                <TextBlock Text="Moods" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypePendants}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Pendants" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,8,0">
+                <TextBlock Text="Pendants" FontSize="11.5" />
+              </Button>
+
+              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding IsExplorerSpineMode}" />
+
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeActivity}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Activity" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
+                <TextBlock Text="Activity" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeSystem}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="System" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
+                <TextBlock Text="System" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsType3D}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="3D" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" Foreground="#A78BFA" />
+                  <TextBlock Text="3D Multi-Layer" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+
+              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding IsExplorerSpineMode}" />
+
+              <!-- Sprays & Emojis Animation Type Chips -->
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeStatic}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Static" IsVisible="{Binding ShowUiAnimatedTypeChips}" Margin="0,0,4,0">
+                <TextBlock Text="Static" FontSize="11.5" />
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsTypeAnimated}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Animated" IsVisible="{Binding ShowUiAnimatedTypeChips}" Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="{DynamicResource KariAccent}" />
+                  <TextBlock Text="Animated" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+
+              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding ShowUiAnimatedTypeChips}" />
+
+              <!-- Quality Filter Chips (click active chip again to show all) -->
+              <Button Classes="overlayChip" Classes.active="{Binding IsQualityBlue}" Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Blue" IsVisible="{Binding ShowExplorerQualityChips}" Margin="0,0,4,0">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Panel Width="13" Height="13" VerticalAlignment="Center">
+                    <Image Source="{Binding QualityIconBlue}" Stretch="Uniform" IsVisible="{Binding HasQualityIconBlue}" />
+                    <Path Data="M 8,1 L 15,14 L 1,14 Z" Fill="#5EB2EE" Stretch="Uniform" IsVisible="{Binding !HasQualityIconBlue}" />
+                  </Panel>
+                  <TextBlock Text="Rare" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsQualityPurple}" Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Purple" IsVisible="{Binding ShowExplorerQualityChips}" Margin="0,0,4,0">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Panel Width="13" Height="13" VerticalAlignment="Center">
+                    <Image Source="{Binding QualityIconPurple}" Stretch="Uniform" IsVisible="{Binding HasQualityIconPurple}" />
+                    <Path Data="M 8,1 L 15,8 L 8,15 L 1,8 Z" Fill="#C082FF" Stretch="Uniform" IsVisible="{Binding !HasQualityIconPurple}" />
+                  </Panel>
+                  <TextBlock Text="Epic" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+              <Button Classes="overlayChip" Classes.active="{Binding IsQualityOrange}" Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Orange" IsVisible="{Binding ShowExplorerQualityChips}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Panel Width="13" Height="13" VerticalAlignment="Center">
+                    <Image Source="{Binding QualityIconOrange}" Stretch="Uniform" IsVisible="{Binding HasQualityIconOrange}" />
+                    <Path Data="M 8,1 L 15,6 L 12.4,14.5 L 3.6,14.5 L 1,6 Z" Fill="#FFA32A" Stretch="Uniform" IsVisible="{Binding !HasQualityIconOrange}" />
+                  </Panel>
+                  <TextBlock Text="Legendary" FontSize="11.5" />
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- UI TEXTURE ASSETS GRID (Static Banners, Sprays, Emojis) -->
+        <ScrollViewer IsVisible="{Binding IsExplorerUiTextureMode}"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="16,14">
+          <ItemsRepeater ItemsSource="{Binding UiTextures.FilteredItems}"
+                         ElementPrepared="OnUiTextureCardPrepared">
+            <ItemsRepeater.Layout>
+              <UniformGridLayout MinItemWidth="210" MinItemHeight="152" MinColumnSpacing="12" MinRowSpacing="12" ItemsStretch="Fill" />
+            </ItemsRepeater.Layout>
+            <ItemsRepeater.ItemTemplate>
+              <DataTemplate x:DataType="vm:UiTextureCardViewModel">
+                <Button Classes="explorerCard" Click="OnUiTextureCardClick" Tag="{Binding}">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Open in Editor" Click="OnUiTextureCardClick" Tag="{Binding}" />
+                      <MenuItem Header="Toggle Favorite" Click="OnUiTextureCardStarClick" Tag="{Binding}" />
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                  <Grid RowDefinitions="*,Auto">
+                    <Border Grid.Row="0" Background="#12151D" CornerRadius="9,9,0,0" ClipToBounds="True">
+                      <Panel>
+                        <Image Classes.fresh="{Binding IsThumbnailFresh}" Source="{Binding Thumbnail}" Stretch="Uniform" Margin="6" IsVisible="{Binding HasThumbnail}" />
+                        <PathIcon Width="26" Height="26" Data="{StaticResource Icon.Image}" Foreground="#334155" IsVisible="{Binding !HasThumbnail}" />
+                        <!-- Favorite Star Pin Button (Top-Left) -->
+                        <Button Classes="favoriteStarBtn"
+                                Click="OnUiTextureCardStarClick"
+                                Tag="{Binding}"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6"
+                                ToolTip.Tip="Toggle Favorite">
+                          <Panel>
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Star}" Foreground="#FBBF24" IsVisible="{Binding IsFavorite}" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.StarOutline}" Foreground="#94A3B8" IsVisible="{Binding !IsFavorite}" />
+                          </Panel>
+                        </Button>
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Background="#B8111827" CornerRadius="4" Padding="6,2">
+                          <TextBlock Text="{Binding KindBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccent}" />
+                        </Border>
+                        <!-- Slanted Colored Quality Bar (matching Spine cards & in-game img_item_qualitybg) -->
+                        <Border VerticalAlignment="Bottom"
+                                Height="18"
+                                Background="{Binding QualityGlowBrush}"
+                                IsVisible="{Binding HasQuality}"
+                                IsHitTestVisible="False" />
+                        <Path VerticalAlignment="Bottom"
+                              HorizontalAlignment="Stretch"
+                              Height="6"
+                              Stretch="Fill"
+                              Data="M 0,0 L 240,14 L 240,20 L 0,20 Z"
+                              Fill="{Binding QualityBarBrush}"
+                              IsVisible="{Binding HasQuality}"
+                              IsHitTestVisible="False" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="10,6,10,6" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Subtitle}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Panel Grid.Column="1" Width="13" Height="13" Margin="6,0,0,0"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding HasQuality}"
+                               ToolTip.Tip="{Binding QualityLabel}">
+                          <Image Source="{Binding QualityIcon}"
+                                 Stretch="Uniform"
+                                 IsVisible="{Binding HasQualityIconBitmap}" />
+                          <Path Data="{Binding QualityIconFallbackGeometry}"
+                                Fill="{Binding QualityColorBrush}"
+                                Stretch="Uniform"
+                                IsVisible="{Binding !HasQualityIconBitmap}" />
+                        </Panel>
+                      </Grid>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsRepeater.ItemTemplate>
+          </ItemsRepeater>
+        </ScrollViewer>
+
+        <!-- SPINE ASSETS GRID -->
+        <ScrollViewer IsVisible="{Binding IsExplorerSpineMode}"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="16">
+          <ItemsRepeater x:Name="ExplorerRepeater"
+                         ItemsSource="{Binding FilteredCards}"
+                         ElementPrepared="OnExplorerCardPrepared"
+                         ElementClearing="OnExplorerCardClearing">
+            <ItemsRepeater.Layout>
+              <UniformGridLayout MinItemWidth="280"
+                                 MinItemHeight="188"
+                                 MinColumnSpacing="14"
+                                 MinRowSpacing="14"
+                                 ItemsStretch="Fill" />
+            </ItemsRepeater.Layout>
+            <ItemsRepeater.ItemTemplate>
+              <DataTemplate x:DataType="vm:ExplorerCardViewModel">
+                <Button Classes="explorerCard"
+                        Click="OnExplorerCardClick"
+                        Tag="{Binding}">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Open in Editor" Click="OnCardContextOpenClick" Tag="{Binding}" />
+                      <MenuItem Header="Toggle Favorite" Click="OnCardContextFavoriteClick" Tag="{Binding}" />
+                      <Separator />
+                      <MenuItem Header="Export UAssets..." Click="OnCardContextExportClick" Tag="{Binding}" />
+                      <MenuItem Header="Copy Package Path" Click="OnCardContextCopyPathClick" Tag="{Binding}" />
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                  <Grid RowDefinitions="126,*">
+                    <Border Grid.Row="0" Background="#12151D" CornerRadius="9,9,0,0" ClipToBounds="True">
+                      <Grid>
+                        <Image Classes.fresh="{Binding IsThumbnailFresh}" Source="{Binding Thumbnail}" Stretch="Uniform" Margin="4" />
+                        <TextBlock Text="Rendering preview..."
+                                   FontSize="11" Opacity="0.5"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding IsLoadingThumbnail}" />
+                        <!-- Favorite Star Pin Button (Top-Left) -->
+                        <Button Classes="favoriteStarBtn"
+                                Click="OnExplorerCardStarClick"
+                                Tag="{Binding}"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6"
+                                ToolTip.Tip="Toggle Favorite">
+                          <Panel>
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Star}" Foreground="#FBBF24" IsVisible="{Binding IsFavorite}" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.StarOutline}" Foreground="#94A3B8" IsVisible="{Binding !IsFavorite}" />
+                          </Panel>
+                        </Button>
+                        <!-- Category / 3D Badge (Top-Right) -->
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
+                                Background="#B8111827" CornerRadius="4" Padding="6,2">
+                          <TextBlock Text="{Binding SourceBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccent}" />
+                        </Border>
+                        <!-- Slanted Colored Quality Bar (Bottom of thumbnail INNER box, matching img_item_qualitybg) -->
+                        <Border VerticalAlignment="Bottom"
+                                Height="20"
+                                Background="{Binding QualityGlowBrush}"
+                                IsVisible="{Binding HasQuality}"
+                                IsHitTestVisible="False" />
+                        <Path VerticalAlignment="Bottom"
+                              HorizontalAlignment="Stretch"
+                              Height="7"
+                              Stretch="Fill"
+                              Data="M 0,0 L 240,14 L 240,20 L 0,20 Z"
+                              Fill="{Binding QualityBarBrush}"
+                              IsVisible="{Binding HasQuality}"
+                              IsHitTestVisible="False" />
+                      </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="10,7,10,6" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Subtitle}" FontSize="10.5" Opacity="0.65"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Panel Grid.Column="1" Width="14" Height="14" Margin="6,0,0,0"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding HasQuality}"
+                               ToolTip.Tip="{Binding QualityLabel}">
+                          <Image Source="{Binding QualityIcon}"
+                                 Stretch="Uniform"
+                                 IsVisible="{Binding HasQualityIconBitmap}" />
+                          <Path Data="{Binding QualityIconFallbackGeometry}"
+                                Fill="{Binding QualityColorBrush}"
+                                Stretch="Uniform"
+                                IsVisible="{Binding !HasQualityIconBitmap}" />
+                        </Panel>
+                      </Grid>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsRepeater.ItemTemplate>
+          </ItemsRepeater>
+        </ScrollViewer>
+      </DockPanel>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 1A: ADOBE-STYLE SPINE EDITOR WORKSPACE                       -->
+      <!-- ================================================================= -->
+      <Grid x:Name="ViewerPanel" IsVisible="{Binding IsSpineEditorView}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="330" MinWidth="290" MaxWidth="520" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 0. Adobe-Style Left Vertical Tool Rail -->
+        <Border Grid.Column="0"
+                Width="42"
+                IsVisible="{Binding HasLoadedRig}"
+                Background="#171B24"
+                BorderBrush="#252B3B"
+                BorderThickness="0,0,1,0"
+                Padding="5,8">
+          <StackPanel Spacing="4" HorizontalAlignment="Center">
+            <Button Classes="iconTool" Classes.active="{Binding IsSelectTool}" Command="{Binding SetToolCommand}" CommandParameter="Select" ToolTip.Tip="Select / Pan (Q)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Select}" />
+            </Button>
+            <Button Classes="iconTool" Classes.active="{Binding IsTranslateTool}" Command="{Binding SetToolCommand}" CommandParameter="Translate" ToolTip.Tip="Translate Bone (V)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Move}" />
+            </Button>
+            <Button Classes="iconTool" Classes.active="{Binding IsRotateTool}" Command="{Binding SetToolCommand}" CommandParameter="Rotate" ToolTip.Tip="Rotate Bone (C)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Rotate}" />
+            </Button>
+            <Button Classes="iconTool" Classes.active="{Binding IsScaleTool}" Command="{Binding SetToolCommand}" CommandParameter="Scale" ToolTip.Tip="Scale Bone (X)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Scale}" />
+            </Button>
+            <Button Classes="iconTool" Classes.active="{Binding IsShearTool}" Command="{Binding SetToolCommand}" CommandParameter="Shear" ToolTip.Tip="Shear Bone (Z)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Shear}" />
+            </Button>
+
+            <Border Height="1" Background="#28FFFFFF" Margin="3,4" />
+
+            <Button Classes="iconTool toolMesh" Classes.active="{Binding IsEditMeshTool}" Command="{Binding SetToolCommand}" CommandParameter="EditMesh" ToolTip.Tip="Edit Mesh Vertices / Deform (M)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Mesh}" />
+            </Button>
+            <Button Classes="iconTool toolMesh" Classes.active="{Binding IsWeightsTool}" Command="{Binding SetToolCommand}" CommandParameter="Weights" ToolTip.Tip="Paint Vertex Weights (G)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Weights}" />
+            </Button>
+            <Button Classes="iconTool toolRig" Classes.active="{Binding IsCreateBoneTool}" Command="{Binding SetToolCommand}" CommandParameter="CreateBone" ToolTip.Tip="Create Child Bone in Rig Mode (N)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.CreateBone}" />
+            </Button>
+
+            <Border Height="1" Background="#28FFFFFF" Margin="3,4" />
+
+            <ToggleButton Classes="iconTool toolRig" IsChecked="{Binding BoneCompensation}" IsVisible="{Binding IsRigMode}" ToolTip.Tip="Bone Compensation (pin child bones in place)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.BoneComp}" />
+            </ToggleButton>
+            <ToggleButton Classes="iconTool toolRig" IsChecked="{Binding ImageCompensation}" IsVisible="{Binding IsRigMode}" ToolTip.Tip="Image Compensation (move/rotate/scale bones without moving attached images or meshes)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Image}" />
+            </ToggleButton>
+            <ToggleButton Classes="iconTool toolRecord" IsChecked="{Binding AutoKey}" IsVisible="{Binding IsAnimateMode}" ToolTip.Tip="Auto Key">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.AutoKey}" />
+            </ToggleButton>
+            <ToggleButton Classes="iconTool toolIk" IsChecked="{Binding AutoIkEnabled}" IsVisible="{Binding IsAnimateMode}" ToolTip.Tip="Auto-IK (I)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.ChainIk}" />
+            </ToggleButton>
+            <Button Classes="iconTool toolKey" Command="{Binding KeyEditedCommand}" IsVisible="{Binding IsAnimateMode}" ToolTip.Tip="Key All Edited Properties (K)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.Keyframe}" />
+            </Button>
+            <Button Classes="iconTool" Command="{Binding ResetSelectedBoneToSetupPoseCommand}" ToolTip.Tip="Reset Selected Bone to Setup Pose (Ctrl+Shift+J)">
+              <PathIcon Classes="sm" Data="{StaticResource Icon.ResetPose}" />
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <!-- 1. Center: Numeric Transform Strip + Resizable Viewport / Timeline Split -->
+        <DockPanel Grid.Column="1">
+          <!-- Slim Adobe-Style Scrubbable Numeric Transform Bar -->
+          <Border DockPanel.Dock="Top"
+                  IsVisible="{Binding HasLoadedRig}"
+                  Background="#191D28"
+                  BorderBrush="#252B3B"
+                  BorderThickness="0,0,0,1"
+                  Padding="10,5">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <!-- Coordinate Space -->
+              <ComboBox SelectedIndex="{Binding SelectedSpaceIndex}" Width="84" FontSize="11" Margin="0,1,8,1" ToolTip.Tip="Gizmo Coordinate Space">
+                <ComboBoxItem Content="Parent" />
+                <ComboBoxItem Content="Local" />
+                <ComboBoxItem Content="World" />
+              </ComboBox>
+
+              <!-- Selected Bone Scrubbable Numeric Controls -->
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" IsVisible="{Binding HasSelectedBone}">
+                <Border Background="{DynamicResource KariAccentTabBg}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SelectedBoneHeader}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource KariAccentText}" MaxWidth="150" TextTrimming="CharacterEllipsis" />
+                </Border>
+
+                <!-- Translate Key Dot + X/Y Scrub Boxes -->
+                <Button Command="{Binding KeyBoneChannelCommand}" CommandParameter="Translate" IsVisible="{Binding IsAnimateMode}" Padding="3" Background="Transparent" ToolTip.Tip="Key Translate">
+                  <Ellipse Width="8" Height="8" Fill="{Binding TransDotBrush}" />
+                </Button>
+                <kari:ScrubNumberBox Label="X" LabelAccent="#F87171" Value="{Binding BoneX}" Step="1" FormatString="0.#" Width="70" />
+                <kari:ScrubNumberBox Label="Y" LabelAccent="#4ADE80" Value="{Binding BoneY}" Step="1" FormatString="0.#" Width="70" />
+
+                <!-- Rotate Key Dot + Angle Scrub Box -->
+                <Button Command="{Binding KeyBoneChannelCommand}" CommandParameter="Rotate" IsVisible="{Binding IsAnimateMode}" Padding="3" Background="Transparent" ToolTip.Tip="Key Rotate">
+                  <Ellipse Width="8" Height="8" Fill="{Binding RotDotBrush}" />
+                </Button>
+                <kari:ScrubNumberBox Label="R" LabelAccent="{DynamicResource KariAccent}" Value="{Binding BoneRotation}" Step="1" FormatString="0.#" Suffix="°" Width="72" />
+
+                <!-- Scale Key Dot + SX/SY Scrub Boxes + Flip Icon Buttons -->
+                <Button Command="{Binding KeyBoneChannelCommand}" CommandParameter="Scale" IsVisible="{Binding IsAnimateMode}" Padding="3" Background="Transparent" ToolTip.Tip="Key Scale">
+                  <Ellipse Width="8" Height="8" Fill="{Binding ScaleDotBrush}" />
+                </Button>
+                <kari:ScrubNumberBox Label="SX" LabelAccent="#FBBF24" Value="{Binding BoneScaleX}" Step="0.05" FormatString="0.##" Width="68" />
+                <kari:ScrubNumberBox Label="SY" LabelAccent="#FBBF24" Value="{Binding BoneScaleY}" Step="0.05" FormatString="0.##" Width="68" />
+
+                <Button Classes="iconTool" Width="26" Height="24" Command="{Binding FlipBoneScaleXCommand}" ToolTip.Tip="Flip Bone Scale X (× -1)">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.FlipX}" />
+                </Button>
+                <Button Classes="iconTool" Width="26" Height="24" Command="{Binding FlipBoneScaleYCommand}" ToolTip.Tip="Flip Bone Scale Y (× -1)">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.FlipY}" />
+                </Button>
+              </StackPanel>
+
+              <!-- Smart Auto-IK Chain Pose Parameters (Visible when Auto-IK is enabled in Animate Mode) -->
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="10,1,0,1" IsVisible="{Binding ShowAutoIkParameters}">
+                <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,3,0" />
+                <kari:ScrubNumberBox Label="Depth"
+                                         LabelAccent="#A78BFA"
+                                         Value="{Binding AutoIkChainLength}"
+                                         Minimum="1" Maximum="8" Step="1"
+                                         FormatString="0"
+                                         Width="68"
+                                         ToolTip.Tip="IK chain depth (1–8)" />
+                <kari:ScrubNumberBox Label="Tol"
+                                         LabelAccent="{DynamicResource KariAccent}"
+                                         Value="{Binding AutoIkTolerance}"
+                                         Minimum="0.05" Maximum="1" Step="0.05"
+                                         FormatString="0.00"
+                                         Width="70"
+                                         ToolTip.Tip="IK chain flexibility (0.05–1.00)" />
+              </StackPanel>
+            </WrapPanel>
+          </Border>
+
+          <!-- Resizable Vertical Split: Viewport (Row 0) / Splitter (Row 1) / Playback + Timeline Dock (Row 2) -->
+          <Grid x:Name="WorkspaceSplitGrid">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" MinHeight="160" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="290" MinHeight="170" />
+            </Grid.RowDefinitions>
+
+            <!-- Live SkiaSharp Viewport Canvas + Floating Icon Overlays -->
+            <Grid x:Name="SpineViewportDropHost" Grid.Row="0" DragDrop.AllowDrop="True">
+              <controls:NameplateViewportControl x:Name="ViewportControl" />
+
+              <!-- Floating Top-Right Viewport Overlay Bar (Crisp Icons) -->
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                      Background="#D4151923" BorderBrush="#30FFFFFF" BorderThickness="1"
+                      CornerRadius="8" Padding="4,3">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="iconTool" Width="28" Height="26" Click="OnZoomFitClick" ToolTip.Tip="Zoom to Fit (Ctrl+Shift+F)">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.ZoomFit}" />
+                  </Button>
+                  <Button Classes="iconTool" Width="28" Height="26" Click="OnZoom100Click" ToolTip.Tip="Zoom 100% (Ctrl+F)">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Zoom100}" />
+                  </Button>
+                  <Border Width="1" Height="16" Background="#28FFFFFF" Margin="3,0" />
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowImages}" ToolTip.Tip="Show Images">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Image}" />
+                  </ToggleButton>
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowBones}" ToolTip.Tip="Show Bones">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Bones}" />
+                  </ToggleButton>
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowMeshWireframe}" ToolTip.Tip="Show Mesh Wireframe">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Wireframe}" />
+                  </ToggleButton>
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding UseClipping}" ToolTip.Tip="Clipping Masks">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.ClipMask}" />
+                  </ToggleButton>
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowNameplateFrame}" ToolTip.Tip="Safe Frame &amp; Cutout Guide">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.SafeFrame}" />
+                  </ToggleButton>
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding GhostingEnabled}" ToolTip.Tip="Ghosting / Onion Skinning">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Ghost}" />
+                  </ToggleButton>
+                  <Border Width="1" Height="16" Background="#28FFFFFF" Margin="3,0" IsVisible="{Binding ShowCompareButton}" />
+                  <Button Classes="overlayChip" Classes.active="{Binding IsCompareActive}"
+                          Command="{Binding CycleCompareModeCommand}"
+                          IsVisible="{Binding ShowCompareButton}"
+                          Height="26" Padding="7,2"
+                          ToolTip.Tip="Compare with original (Off / Split / Onion)">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Classes="sm" Data="{StaticResource Icon.Compare}" />
+                      <TextBlock Text="{Binding CompareModeLabel}" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Border Width="1" Height="16" Background="#28FFFFFF" Margin="3,0" />
+                  <ComboBox SelectedIndex="{Binding SelectedBackgroundIndex}" FontSize="11" Width="82" ToolTip.Tip="Background">
+                    <ComboBoxItem Content="Checker" />
+                    <ComboBoxItem Content="Dark" />
+                    <ComboBoxItem Content="Black" />
+                    <ComboBoxItem Content="Light" />
+                  </ComboBox>
+                </StackPanel>
+              </Border>
+
+              <!-- Floating 3D Multi-Layer Composite Control (Shown when a 3D nameplate is loaded) -->
+              <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
+                      IsVisible="{Binding HasCompositeGroup}"
+                      Background="#DC151923" BorderBrush="#66A78BFA" BorderThickness="1"
+                      CornerRadius="8" Padding="9,7" MaxWidth="270">
+                <StackPanel Spacing="5">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <PathIcon Grid.Column="0" Classes="xs" Data="{StaticResource Icon.Layers3D}" Foreground="#A78BFA" Margin="0,0,6,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding CompositeGroupTitle}" FontSize="11" FontWeight="SemiBold" Foreground="#DDD6FE" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <ToggleButton Grid.Column="2" Classes="overlayChip" IsChecked="{Binding ShowBrokenCompositeLayer}" Padding="5,1" FontSize="10" Margin="6,0,0,0" ToolTip.Tip="Preview Broken 3D layer">
+                      <TextBlock Text="Broken" FontSize="10" />
+                    </ToggleButton>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding CompositeLayers}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CompositeLayerRowViewModel">
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,1">
+                          <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" IsEnabled="{Binding !IsActiveEditLayer}" MinWidth="0" Padding="0" Margin="0,0,6,0" />
+                          <TextBlock Grid.Column="1" Text="{Binding DisplayLabel}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <Button Grid.Column="2" Classes="overlayChip" Padding="5,1" FontSize="10"
+                                  Click="OnSwitchCompositeLayerClick" Tag="{Binding}"
+                                  IsVisible="{Binding !IsActiveEditLayer}"
+                                  ToolTip.Tip="Switch active edit target to this 3D layer">
+                            <TextBlock Text="Edit" FontSize="10" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <!-- Floating Bottom-Left Live HUD Metrics (Optional, toggle via dock or F3) -->
+              <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10"
+                      Background="#C412151C" BorderBrush="#28FFFFFF" BorderThickness="1"
+                      CornerRadius="6" Padding="10,4" IsVisible="{Binding ShowViewportHudOverlay}">
+                <TextBlock Text="{Binding HudStatsText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="#CBD5E1" />
+              </Border>
+
+              <!-- Drag-and-Drop PNG Layer Overlay (Active while in Scene -> Layers) -->
+              <Border x:Name="SpineViewportDropOverlay"
+                      IsVisible="False"
+                      IsHitTestVisible="False"
+                      Margin="10"
+                      CornerRadius="10"
+                      Background="#CC0E1524"
+                      BorderBrush="{DynamicResource KariAccent}"
+                      BorderThickness="2">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                  <PathIcon Width="28" Height="28" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" HorizontalAlignment="Center" />
+                  <TextBlock x:Name="SpineViewportDropLabel"
+                             Text="Drop PNG to add layer"
+                             FontSize="13" FontWeight="SemiBold" Foreground="#F1F5F9"
+                             HorizontalAlignment="Center" />
+                  <TextBlock Text="Creates a new Bone + Slot and repacks the atlas"
+                             FontSize="11" Foreground="#94A3B8"
+                             HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <!-- Vertical Resize Handle -->
+            <GridSplitter Grid.Row="1"
+                          Height="5"
+                          ResizeDirection="Rows"
+                          Background="#1FFFFFFF"
+                          IsVisible="{Binding ShowTimelineDock}" />
+
+            <!-- Bottom Dock: Icon-Only Transport + Custom Playhead Scrubber + Dopesheet / Curve Graph -->
+            <Border Grid.Row="2"
+                    Background="#161922"
+                    BorderBrush="#252B3B"
+                    BorderThickness="0,1,0,0">
+              <DockPanel>
+                <!-- Sleek Studio Transport & Custom Playhead Scrubber Bar -->
+                <Border DockPanel.Dock="Top" Padding="10,6" BorderBrush="#222838" BorderThickness="0,0,0,1">
+                  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+                    <!-- Row 0: Custom Playhead Scrubber spanning center -->
+                    <Border Grid.Row="0" Grid.Column="0" Background="#12151D" BorderBrush="#262D3F" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,0,10,6" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding TimeReadoutText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="#E2E8F0" MinWidth="205" />
+                    </Border>
+
+                    <controls:PlayheadScrubberControl x:Name="PlayheadScrubber"
+                                                      Grid.Row="0" Grid.Column="1"
+                                                      CurrentTime="{Binding CurrentTime, Mode=TwoWay}"
+                                                      Duration="{Binding ScrubberDuration}"
+                                                      Fps="{Binding ActiveFps}"
+                                                      KeyTimes="{Binding ActiveAnimationKeyTimes}"
+                                                      WorkAreaEnabled="{Binding WorkAreaEnabled}"
+                                                      WorkAreaStart="{Binding WorkAreaStart}"
+                                                      WorkAreaEnd="{Binding WorkAreaEnd}"
+                                                      IsEnabled="{Binding HasLoadedRig}"
+                                                      Margin="0,0,10,6"
+                                                      VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6" VerticalAlignment="Center">
+                      <ComboBox ItemsSource="{Binding AnimationNames}" SelectedItem="{Binding SelectedAnimationName}" Width="134" FontSize="11" ToolTip.Tip="Animation" />
+                      <ComboBox ItemsSource="{Binding SkinNames}" SelectedItem="{Binding SelectedSkinName}" IsVisible="{Binding HasMultipleSkins}" Width="92" FontSize="11" ToolTip.Tip="Skin" />
+                    </StackPanel>
+
+                    <!-- Row 1: Left Dock Toggles | Centered Borderless Transport Controls | Right Speed -->
+                    <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                      <!-- Left: Dock Visibility Toggles (Capsule Component) -->
+                      <Border Grid.Column="0" Classes="transportDeck" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <ToggleButton Classes="dockToggleBtn" IsChecked="{Binding ShowTimelineDock}" ToolTip.Tip="Toggle Dopesheet / Curve Graph Dock">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.TimelineDock}" />
+                          </ToggleButton>
+                          <ToggleButton Classes="dockToggleBtn" IsChecked="{Binding ShowHudStats}" ToolTip.Tip="Toggle Viewport Stats HUD (F3)">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.HudStats}" />
+                          </ToggleButton>
+                        </StackPanel>
+                      </Border>
+
+                      <!-- Center: Borderless Floating Playback Transport -->
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Classes="transportBtn" Command="{Binding JumpToFirstFrameCommand}" ToolTip.Tip="First Frame">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.FirstFrame}" />
+                        </Button>
+                        <Button Classes="transportBtn" Command="{Binding StepBackwardCommand}" ToolTip.Tip="Previous Frame (Left Arrow)">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.PrevFrame}" />
+                        </Button>
+                        <Button Classes="playHero" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause (Space)">
+                          <Grid>
+                            <PathIcon Width="13" Height="13" Margin="1.5,0,0,0" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                            <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+                          </Grid>
+                        </Button>
+                        <Button Classes="transportBtn" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next Frame (Right Arrow)">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.NextFrame}" />
+                        </Button>
+                        <Button Classes="transportBtn" Command="{Binding JumpToLastFrameCommand}" ToolTip.Tip="Last Frame">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.LastFrame}" />
+                        </Button>
+
+                        <Border Width="1" Height="14" Background="#24FFFFFF" Margin="6,0" VerticalAlignment="Center" />
+
+                        <ToggleButton Classes="transportBtn" IsChecked="{Binding IsLooping}" ToolTip.Tip="Loop Playback">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Loop}" />
+                        </ToggleButton>
+                        <ToggleButton Classes="transportBtn" IsChecked="{Binding IsSteppedPlayback}" ToolTip.Tip="Stepped 30 FPS Playback">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Stepped}" />
+                        </ToggleButton>
+                      </StackPanel>
+
+                      <!-- Right: Playback Speed Selector -->
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <ComboBox ItemsSource="{Binding SpeedPresets}" SelectedItem="{Binding PlaybackSpeed}" Width="66" FontSize="11" ToolTip.Tip="Playback Speed">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding StringFormat='{}{0:0.##}×'}" VerticalAlignment="Center" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
+                    </Grid>
+                  </Grid>
+                </Border>
+
+                <!-- Vertically Resizable Dopesheet & Bezier Curve Graph Dock -->
+                <Border IsVisible="{Binding ShowTimelineDock}">
+                  <DockPanel>
+                    <!-- Timeline Dock Toolbar -->
+                    <Border DockPanel.Dock="Top" Background="#1A1E29" Padding="8,4" BorderBrush="#252C3D" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Border Classes="segmentedGroup">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                              <Button Classes="overlayChip" Classes.active="{Binding IsDopesheetView}" Click="OnTimelineModeDopesheetClick" Padding="8,2">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <PathIcon Classes="xs" Data="{StaticResource Icon.Dopesheet}" />
+                                  <TextBlock Text="Dopesheet" FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                              <Button Classes="overlayChip" Classes.active="{Binding IsCurveGraphView}" Click="OnTimelineModeGraphClick" Padding="8,2">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <PathIcon Classes="xs" Data="{StaticResource Icon.CurveGraph}" />
+                                  <TextBlock Text="Curve Graph" FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                            </StackPanel>
+                          </Border>
+                          <CheckBox Content="Selected Bone Only" IsChecked="{Binding FilterTimelineToSelectedBone}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
+                          <Button Classes="curveBtn" Click="OnToggleExpandTimelineLayersClick" ToolTip.Tip="Expand / Collapse All Bone Layer Tracks">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.ExpandLayers}" />
+                          </Button>
+
+                          <Border Width="1" Height="14" Background="#28FFFFFF" Margin="3,0" />
+
+                          <!-- Composition Work Area / Export Region [In .. Out] -->
+                          <Button Classes="curveBtn" Command="{Binding SetWorkAreaStartToPlayheadCommand}"
+                                  ToolTip.Tip="Mark In ([)">
+                            <TextBlock Text="[" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                          </Button>
+                          <kari:ScrubNumberBox Width="76" Label="In" LabelAccent="#5EEAD4"
+                                                   Value="{Binding WorkAreaStart}" Minimum="0" Step="0.05" FormatString="0.00" Suffix="s"
+                                                   ToolTip.Tip="Work Area Start" />
+                          <kari:ScrubNumberBox Width="80" Label="Out" LabelAccent="#5EEAD4"
+                                                   Value="{Binding WorkAreaEnd}" Minimum="0.05" Step="0.05" FormatString="0.00" Suffix="s"
+                                                   ToolTip.Tip="Work Area End" />
+                          <Button Classes="curveBtn" Command="{Binding SetWorkAreaEndToPlayheadCommand}"
+                                  ToolTip.Tip="Mark Out (])">
+                            <TextBlock Text="]" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                          </Button>
+                          <Button Classes="curveBtn" Command="{Binding ResetWorkAreaCommand}"
+                                  IsVisible="{Binding WorkAreaEnabled}"
+                                  ToolTip.Tip="Reset Work Area">
+                            <PathIcon Classes="xs" Foreground="#94A3B8" Data="{StaticResource Icon.ResetPose}" />
+                          </Button>
+                        </StackPanel>
+
+                        <!-- Drawn Vector Curve Presets + Icon Key Actions -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                          <Button Classes="curveBtn" Click="OnCurvePresetClick" Tag="Linear" ToolTip.Tip="Linear Curve">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveLinear}" />
+                          </Button>
+                          <Button Classes="curveBtn" Click="OnCurvePresetClick" Tag="Stepped" ToolTip.Tip="Stepped (Hold) Curve">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveStep}" />
+                          </Button>
+                          <Button Classes="curveBtn" Click="OnCurvePresetClick" Tag="Auto" ToolTip.Tip="Auto Smooth Bezier">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveAuto}" />
+                          </Button>
+                          <Button Classes="curveBtn" Click="OnCurvePresetClick" Tag="Flat" ToolTip.Tip="Flat / Ease In-Out Bezier">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveFlat}" />
+                          </Button>
+                          <Button Classes="curveBtn" Click="OnCurvePresetClick" Tag="EaseIn" ToolTip.Tip="Ease In">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveEaseIn}" />
+                          </Button>
+                          <Button Classes="curveBtn" Click="OnCurvePresetClick" Tag="EaseOut" ToolTip.Tip="Ease Out">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveEaseOut}" />
+                          </Button>
+
+                          <Border Width="1" Height="14" Background="#28FFFFFF" Margin="4,0" />
+
+                          <Button Classes="curveBtn" Command="{Binding FreezeFrameZeroCleanStartCommand}" ToolTip.Tip="Freeze Frame 0 (clear later keys)">
+                            <PathIcon Classes="xs" Foreground="{DynamicResource KariAccent}" Data="{StaticResource Icon.FreezeFrame0}" />
+                          </Button>
+
+                          <Border Width="1" Height="14" Background="#28FFFFFF" Margin="4,0" />
+
+                          <Button Classes="curveBtn" Click="OnDeleteSelectedKeyClick" ToolTip.Tip="Delete Selected Keyframe (Del)">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" />
+                          </Button>
+                          <Button Classes="curveBtn" Click="OnFitTimelineClick" ToolTip.Tip="Fit Timeline &amp; Graph View">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.ZoomFit}" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+
+                    <!-- GPU-Accelerated Dopesheet / Curve Graph Canvas -->
+                    <controls:TimelinePanelControl x:Name="TimelineControl" />
+                  </DockPanel>
+                </Border>
+              </DockPanel>
+            </Border>
+          </Grid>
+        </DockPanel>
+
+        <!-- 2. Horizontal Splitter -->
+        <GridSplitter Grid.Column="2" Width="4" ResizeDirection="Columns" Background="Transparent" />
+
+        <!-- 3. Redesigned Unified Right Studio Inspector Panel -->
+        <Border Grid.Column="3"
+                Background="#171B24"
+                BorderBrush="#252B3B"
+                BorderThickness="1,0,0,0">
+          <DockPanel LastChildFill="True">
+            <!-- Top 5-Section Icon + Label Studio Navigation Bar -->
+            <Border DockPanel.Dock="Top"
+                    Background="#131720"
+                    BorderBrush="#252C3E"
+                    BorderThickness="0,0,0,1"
+                    Padding="6,6,6,0">
+              <Grid ColumnDefinitions="*,*,*,*,*" kari:KariSlideHighlight.Enabled="True">
+                <Button Grid.Column="0" Classes="inspectorNavTab" Classes.active="{Binding IsInspectorScene}"
+                        Command="{Binding SetInspectorTabCommand}" CommandParameter="0">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Layers3D}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Scene" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Column="1" Classes="inspectorNavTab" Classes.active="{Binding IsInspectorAtlas}"
+                        Command="{Binding SetInspectorTabCommand}" CommandParameter="1">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Image}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Atlas" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Column="2" Classes="inspectorNavTab" Classes.active="{Binding IsInspectorMedia}"
+                        Command="{Binding SetInspectorTabCommand}" CommandParameter="2">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Film}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Media" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Column="3" Classes="inspectorNavTab" Classes.active="{Binding IsInspectorMesh}"
+                        Command="{Binding SetInspectorTabCommand}" CommandParameter="3">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Mesh}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Mesh" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <Button Grid.Column="4" Classes="inspectorNavTab" Classes.active="{Binding IsInspectorTools}"
+                        Command="{Binding SetInspectorTabCommand}" CommandParameter="4">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Mixer}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Tools" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </Border>
+
+            <!-- Inspector Section Body -->
+            <Panel Margin="10">
+
+              <!-- ============================================================ -->
+              <!-- SECTION 0: SCENE (Layers / Bones / Constraints)              -->
+              <!-- ============================================================ -->
+              <DockPanel IsVisible="{Binding IsInspectorScene}" LastChildFill="True">
+                <!-- Clean 3-Way Segmented Sub-Bar -->
+                <Border DockPanel.Dock="Top" Classes="segmentedGroup" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,2,*,2,*">
+                    <Button Grid.Column="0" Classes="subSegBtn" Classes.active="{Binding IsSceneLayers}"
+                            Command="{Binding SetSceneSubTabCommand}" CommandParameter="0" Content="Layers" />
+                    <Button Grid.Column="2" Classes="subSegBtn" Classes.active="{Binding IsSceneBones}"
+                            Command="{Binding SetSceneSubTabCommand}" CommandParameter="1" Content="Bones" />
+                    <Button Grid.Column="4" Classes="subSegBtn" Classes.active="{Binding IsSceneConstraints}"
+                            Command="{Binding SetSceneSubTabCommand}" CommandParameter="2" Content="Constraints" />
+                  </Grid>
+                </Border>
+
+                <Panel>
+                  <!-- 0A. LAYERS (SLOTS) -->
+                  <DockPanel IsVisible="{Binding IsSceneLayers}" LastChildFill="True">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                      <TextBlock Grid.Column="0" Text="Layers" Classes="cardTitle" Opacity="0.85" />
+                      <Button Grid.Column="1" Classes="studioBtn" Command="{Binding ShowAllSlotsCommand}"
+                              IsEnabled="{Binding HasAnyHiddenSlots}" Padding="8,3">
+                        <TextBlock Text="Show All" FontSize="10.5" />
+                      </Button>
+                    </Grid>
+
+                    <!-- Docked Selected Layer Properties Card -->
+                    <Border DockPanel.Dock="Bottom" Classes="inspectorCard" IsVisible="{Binding HasSelectedSlot}" Margin="0,8,0,0">
+                      <StackPanel Spacing="7">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="{Binding LayerPropertiesTitle}" Classes="cardTitle" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="curveBtn" Command="{Binding MoveSlotUpCommand}" Margin="0,0,4,0" ToolTip.Tip="Move Forward">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.ArrowUp}" />
+                          </Button>
+                          <Button Grid.Column="2" Classes="curveBtn" Command="{Binding MoveSlotDownCommand}" Margin="0,0,4,0" ToolTip.Tip="Move Backward">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.ArrowDown}" />
+                          </Button>
+                          <Button Grid.Column="3" Classes="curveBtn" Command="{Binding DeleteSelectedSlotCommand}" ToolTip.Tip="Delete Selected Layer(s)">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" Foreground="#F87171" />
+                          </Button>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="76,*" IsVisible="{Binding CanEditSingleSlotAttachment}">
+                          <TextBlock Grid.Column="0" Text="Name" Classes="fieldLabel" />
+                          <TextBox x:Name="LayerNameBox"
+                                   Grid.Column="1"
+                                   Text="{Binding SelectedSlotName, Mode=TwoWay}"
+                                   FontSize="11.5"
+                                   Padding="7,4"
+                                   KeyDown="OnLayerNameBoxKeyDown"
+                                   LostFocus="OnLayerNameBoxLostFocus"
+                                   ToolTip.Tip="Rename selected layer (Enter to commit, Esc to cancel, F2 shortcut)" />
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="Blend" Classes="fieldLabel" />
+                          <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedSlotBlendIndex}" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Normal" />
+                            <ComboBoxItem Content="Additive" />
+                            <ComboBoxItem Content="Multiply" />
+                            <ComboBoxItem Content="Screen" />
+                          </ComboBox>
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*,Auto" IsVisible="{Binding CanEditSingleSlotAttachment}">
+                          <TextBlock Grid.Column="0" Text="Attachment" Classes="fieldLabel" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding SelectedSlotAttachments}" SelectedItem="{Binding SelectedSlotAttachmentName}" HorizontalAlignment="Stretch" />
+                          <Button Grid.Column="2" Command="{Binding KeySlotAttachmentCommand}" IsVisible="{Binding IsAnimateMode}" Padding="4,2" Margin="4,0,0,0" Background="Transparent" BorderThickness="0" ToolTip.Tip="Key Layer Attachment / Visibility at current frame">
+                            <Ellipse Width="8" Height="8" Fill="{Binding SlotAttachmentDotBrush}" />
+                          </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*,34,Auto">
+                          <TextBlock Grid.Column="0" Text="Opacity" Classes="fieldLabel" />
+                          <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedSlotAlpha}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
+                          <TextBlock Grid.Column="2" Text="{Binding SelectedSlotAlpha, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                          <Button Grid.Column="3" Command="{Binding KeySlotAlphaCommand}" IsVisible="{Binding IsAnimateMode}" Padding="4,2" Margin="4,0,0,0" Background="Transparent" BorderThickness="0" ToolTip.Tip="Key Layer Opacity at current frame">
+                            <Ellipse Width="8" Height="8" Fill="{Binding SlotAlphaDotBrush}" />
+                          </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,6,*" IsVisible="{Binding IsAnimateMode}">
+                          <Button Grid.Column="0" Classes="gridActionBtn danger" Click="OnKeyHideLayerClick" ToolTip.Tip="Insert attachment keyframe to hide selected layer(s) at playhead">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <PathIcon Classes="xs" Data="{StaticResource Icon.EyeOff}" />
+                              <TextBlock Text="Key Hide" />
+                            </StackPanel>
+                          </Button>
+                          <Button Grid.Column="2" Classes="gridActionBtn" Click="OnKeyShowLayerClick" ToolTip.Tip="Insert attachment keyframe to show selected layer(s) at playhead">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <PathIcon Classes="xs" Data="{StaticResource Icon.Eye}" Foreground="{DynamicResource KariAccent}" />
+                              <TextBlock Text="Key Show" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Photoshop-style Layer List (Front-to-Back) + Drag Drop Insertion Indicator -->
+                    <Panel x:Name="SceneLayersDropHost" DragDrop.AllowDrop="True">
+                      <ListBox x:Name="SlotsListBox"
+                               Classes="inspectorList layerList"
+                               SelectionMode="Multiple"
+                               ItemsSource="{Binding Slots}"
+                               SelectedItem="{Binding SelectedSlot}"
+                               SelectionChanged="OnSlotsListSelectionChanged">
+                        <ListBox.ContextMenu>
+                          <ContextMenu x:Name="LayerContextMenu" Opening="OnLayerContextMenuOpening">
+                            <MenuItem x:Name="LayerCtxRename" Header="Rename (F2)" Click="OnLayerContextRenameClick" />
+                            <MenuItem x:Name="LayerCtxSwapSprite" Header="Swap Sprite..." Click="OnLayerContextSwapSpriteClick" />
+                            <MenuItem x:Name="LayerCtxSelectBone" Header="Select Driving Bone" Click="OnLayerContextSelectBoneClick" />
+                            <Separator />
+                            <MenuItem x:Name="LayerCtxSolo" Header="Solo Layer" Click="OnLayerContextSoloClick" />
+                            <MenuItem Header="Show All Layers" Command="{Binding ShowAllSlotsCommand}" />
+                            <MenuItem x:Name="LayerCtxHideSelected" Header="Hide Selected" Click="OnLayerContextHideSelectedClick" />
+                            <MenuItem x:Name="LayerCtxShowSelected" Header="Show Selected" Click="OnLayerContextShowSelectedClick" />
+                            <Separator x:Name="LayerCtxKeySep" />
+                            <MenuItem x:Name="LayerCtxKeyHide" Header="Key Hide at Playhead" Click="OnKeyHideLayerClick" />
+                            <MenuItem x:Name="LayerCtxKeyShow" Header="Key Show at Playhead" Click="OnKeyShowLayerClick" />
+                            <Separator />
+                            <MenuItem x:Name="LayerCtxDelete" Classes="danger" Header="Delete Layer" Command="{Binding DeleteSelectedSlotCommand}" />
+                          </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SlotRowViewModel">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,1">
+                              <!-- Eye Visibility Toggle (Click, Alt+Click Solo, Drag-Paint) -->
+                              <Button Grid.Column="0"
+                                      Classes="eyeToggleBtn"
+                                      Tag="{Binding}"
+                                      Margin="0,0,4,0"
+                                      ToolTip.Tip="Toggle visibility (Alt+Click to Solo)">
+                                <Panel>
+                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Eye}" Foreground="#94A3B8" IsVisible="{Binding IsVisible}" />
+                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.EyeOff}" Foreground="#475569" IsVisible="{Binding !IsVisible}" />
+                                </Panel>
+                              </Button>
+
+                              <!-- 28x28 Upright Sprite Thumbnail (or Clip / GIF / Empty Icon) -->
+                              <Border Grid.Column="1"
+                                      Width="28" Height="28"
+                                      CornerRadius="4"
+                                      ClipToBounds="True"
+                                      Background="#141822"
+                                      BorderBrush="#273145"
+                                      BorderThickness="1"
+                                      Margin="0,0,8,0"
+                                      Opacity="{Binding RowContentOpacity}"
+                                      VerticalAlignment="Center">
+                                <Panel>
+                                  <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" IsVisible="{Binding HasThumbnail}" />
+                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.ClipMask}" Foreground="#C084FC" IsVisible="{Binding ShowClipIcon}" />
+                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" IsVisible="{Binding ShowGifIcon}" />
+                                  <TextBlock Text="—" FontSize="11" Foreground="#475569" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowEmptyIcon}" />
+                                </Panel>
+                              </Border>
+
+                              <!-- Layer Name (+ distinct attachment subtitle ONLY when different) -->
+                              <StackPanel Grid.Column="2" Spacing="0" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="{Binding RowContentOpacity}">
+                                <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding ActiveAttachmentName}" FontSize="9.5" Opacity="0.55" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasDistinctSubtitle}" />
+                              </StackPanel>
+
+                              <!-- Compact Right Badges (Type, Blend, Opacity) -->
+                              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" Opacity="{Binding RowContentOpacity}">
+                                <Border CornerRadius="3" Padding="4,1" Background="#28A855F7" IsVisible="{Binding HasTypeBadge}">
+                                  <TextBlock Text="{Binding TypeBadgeText}" FontSize="8.5" FontWeight="Bold" Foreground="#D8B4FE" />
+                                </Border>
+                                <Border CornerRadius="3" Padding="4,1" Background="#30F59E0B" IsVisible="{Binding HasBlendBadge}">
+                                  <TextBlock Text="{Binding BlendBadgeText}" FontSize="8.5" FontWeight="Bold" Foreground="#FBBF24" />
+                                </Border>
+                                <TextBlock Text="{Binding OpacityBadgeText}" FontFamily="Consolas, Monospace" FontSize="9.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding HasOpacityBadge}" />
+                              </StackPanel>
+                            </Grid>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+
+                      <!-- Drag-and-Drop Cyan Insertion Line Overlay -->
+                      <Canvas x:Name="LayerDropOverlayCanvas" IsHitTestVisible="False">
+                        <Border x:Name="LayerDropIndicator"
+                                IsVisible="False"
+                                Height="2"
+                                Background="{DynamicResource KariAccent}"
+                                CornerRadius="1" />
+                      </Canvas>
+
+                      <!-- External PNG File Drop Overlay -->
+                      <Border x:Name="SceneLayersDropOverlay"
+                              IsVisible="False"
+                              IsHitTestVisible="False"
+                              CornerRadius="6"
+                              Background="#DC0E1524"
+                              BorderBrush="{DynamicResource KariAccent}"
+                              BorderThickness="2">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" Margin="12">
+                          <PathIcon Width="22" Height="22" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" HorizontalAlignment="Center" />
+                          <TextBlock x:Name="SceneLayersDropLabel"
+                                     Text="Drop PNG to add layer"
+                                     FontSize="11.5" FontWeight="SemiBold" Foreground="#F1F5F9"
+                                     HorizontalAlignment="Center" TextAlignment="Center" />
+                        </StackPanel>
+                      </Border>
+                    </Panel>
+                  </DockPanel>
+
+                  <!-- 0B. BONES -->
+                  <DockPanel IsVisible="{Binding IsSceneBones}" LastChildFill="True">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                      <TextBlock Grid.Column="0" Text="Skeleton Hierarchy" Classes="cardTitle" Opacity="0.85" />
+                      <Button Grid.Column="1" Classes="studioBtn" Command="{Binding CreateChildBoneCommand}" Padding="7,3">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Plus}" />
+                          <TextBlock Text="Child Bone" FontSize="10.5" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+
+                    <!-- Docked Selected Bone Properties Card -->
+                    <Border DockPanel.Dock="Bottom" Classes="inspectorCard" IsVisible="{Binding HasSelectedBone}" Margin="0,8,0,0">
+                      <StackPanel Spacing="7">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Bones}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="{Binding SelectedBoneHeader}" Classes="cardTitle" Foreground="{DynamicResource KariAccentText}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="curveBtn" Command="{Binding DeleteSelectedBoneCommand}" ToolTip.Tip="Delete Selected Bone &amp; Children">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" Foreground="#F87171" />
+                          </Button>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="Name" Classes="fieldLabel" />
+                          <TextBox x:Name="BoneNameBox"
+                                   Grid.Column="1"
+                                   Text="{Binding SelectedBoneName, Mode=TwoWay}"
+                                   IsEnabled="{Binding CanRenameSelectedBone}"
+                                   FontSize="11.5"
+                                   Padding="7,4"
+                                   KeyDown="OnBoneNameBoxKeyDown"
+                                   LostFocus="OnBoneNameBoxLostFocus"
+                                   ToolTip.Tip="Rename selected bone (Enter to commit, Esc to cancel, F2 shortcut; root bone is locked)" />
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="Length" Classes="fieldLabel" />
+                          <kari:ScrubNumberBox Grid.Column="1" Label="L" LabelAccent="{DynamicResource KariAccent}" Value="{Binding BoneLength}" Step="2" FormatString="0.#" />
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="Transform" Classes="fieldLabel" />
+                          <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedBoneTransformModeIndex}" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Normal" />
+                            <ComboBoxItem Content="OnlyTranslation" />
+                            <ComboBoxItem Content="NoRotationOrReflection" />
+                            <ComboBoxItem Content="NoScale" />
+                            <ComboBoxItem Content="NoScaleOrReflection" />
+                          </ComboBox>
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+
+                    <Panel>
+                      <ListBox x:Name="BonesListBox" Classes="inspectorList" ItemsSource="{Binding Bones}" SelectedItem="{Binding SelectedBone}">
+                        <ListBox.ContextMenu>
+                          <ContextMenu x:Name="BoneContextMenu" Opening="OnBoneContextMenuOpening">
+                            <MenuItem x:Name="BoneCtxRename" Header="Rename (F2)" Click="OnBoneContextRenameClick" />
+                            <MenuItem x:Name="BoneCtxSelectBoundLayers" Header="Select Bound Layers" Command="{Binding SelectBoundLayersForSelectedBoneCommand}" />
+                            <Separator />
+                            <MenuItem Header="Create Child Bone" Command="{Binding CreateChildBoneCommand}" />
+                            <MenuItem Header="Delete Bone &amp; Children" Command="{Binding DeleteSelectedBoneCommand}" />
+                          </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:BoneRowViewModel">
+                            <TextBlock Text="{Binding DisplayLabel}" FontFamily="Consolas, Monospace" FontSize="11" TextTrimming="CharacterEllipsis" Margin="2,1" />
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+
+                      <!-- Drag-and-Drop Bone Reparent Highlight Overlay -->
+                      <Canvas x:Name="BoneDropOverlayCanvas" IsHitTestVisible="False">
+                        <Border x:Name="BoneDropTargetHighlight"
+                                IsVisible="False"
+                                CornerRadius="5"
+                                Background="{DynamicResource KariAccentTint}"
+                                BorderBrush="{DynamicResource KariAccent}"
+                                BorderThickness="1.5" />
+                        <Border x:Name="BoneDragGhostPill"
+                                IsVisible="False"
+                                CornerRadius="4"
+                                Padding="7,2"
+                                Background="#EB111827"
+                                BorderBrush="{DynamicResource KariAccent}"
+                                BorderThickness="1">
+                          <TextBlock x:Name="BoneDragGhostText"
+                                     FontSize="10.5"
+                                     FontWeight="SemiBold"
+                                     Foreground="#E2E8F0" />
+                        </Border>
+                      </Canvas>
+                    </Panel>
+                  </DockPanel>
+
+                  <!-- 0C. CONSTRAINTS -->
+                  <DockPanel IsVisible="{Binding IsSceneConstraints}" LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Top" Text="IK, Transform &amp; Path Constraints" Classes="cardTitle" Opacity="0.85" Margin="0,2,0,8" />
+
+                    <Border DockPanel.Dock="Bottom" Classes="inspectorCard" IsVisible="{Binding HasSelectedConstraint}" Margin="0,8,0,0">
+                      <StackPanel Spacing="7">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Constraints}" Foreground="#FBBF24" />
+                            <TextBlock Text="{Binding SelectedConstraintEditLabel}" Classes="cardTitle" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="curveBtn" Command="{Binding DeleteSelectedConstraintCommand}" ToolTip.Tip="Delete Selected Constraint">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" Foreground="#F87171" />
+                          </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*,34">
+                          <TextBlock Grid.Column="0" Text="Mix" Classes="fieldLabel" />
+                          <Slider Grid.Column="1" Minimum="-1" Maximum="1" Value="{Binding SelectedConstraintMix}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
+                          <TextBlock Grid.Column="2" Text="{Binding SelectedConstraintMix, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+
+                    <ListBox Classes="inspectorList" ItemsSource="{Binding Constraints}" SelectedItem="{Binding SelectedConstraint}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ConstraintRowViewModel">
+                          <StackPanel Spacing="1" Margin="2,2">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding Order, StringFormat='#{0}'}" FontSize="10" Foreground="{DynamicResource KariAccent}" FontWeight="Bold" />
+                              <TextBlock Text="{Binding Kind}" FontSize="10" Foreground="#FBBF24" FontWeight="SemiBold" />
+                              <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="Medium" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Summary}" FontSize="10" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </DockPanel>
+                </Panel>
+              </DockPanel>
+
+              <!-- ============================================================ -->
+              <!-- SECTION 1: ATLAS (Texture Pages, Preview, Regions & Sprites) -->
+              <!-- ============================================================ -->
+              <DockPanel IsVisible="{Binding IsInspectorAtlas}" LastChildFill="True">
+                <!-- Top: Pages + Texture Preview + Filter -->
+                <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+                  <Border Classes="inspectorCard" Padding="8,7">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="UTexture2D Pages" Classes="cardTitle" />
+                      <ListBox Classes="inspectorList"
+                               ItemsSource="{Binding AtlasPages}"
+                               SelectedItem="{Binding SelectedAtlasPage}"
+                               MaxHeight="98">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:AtlasPageRowViewModel">
+                            <StackPanel Spacing="1" Margin="2,1">
+                              <TextBlock Text="{Binding TextureObjectName}" FontWeight="SemiBold" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding PhysicalSizeText}" FontSize="10" Foreground="{DynamicResource KariAccent}" />
+                                <TextBlock Text="{Binding PixelFormat}" FontSize="10" Foreground="#A78BFA" />
+                                <TextBlock Text="{Binding ScaleInfoText}" FontSize="10" Foreground="#FBBF24" />
+                              </StackPanel>
+                              <TextBlock Text="{Binding ErrorText}" FontSize="10" Foreground="#F87171" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="inspectorCard" Padding="8,7">
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="Atlas Preview" Classes="cardTitle" />
+                        <CheckBox Grid.Column="1" Content="Region Boxes" IsChecked="{Binding ShowAllAtlasRegionBoxes}" FontSize="10.5" />
+                      </Grid>
+                      <Border x:Name="AtlasPreviewDropTarget"
+                              DragDrop.AllowDrop="True"
+                              Height="164" CornerRadius="6" ClipToBounds="True" BorderBrush="#242C3E" BorderThickness="1" Background="#0B0E15">
+                        <controls:AtlasPreviewControl Page="{Binding SelectedAtlasPage.Page}"
+                                                      SelectedRegion="{Binding SelectedAtlasRegion}"
+                                                      ShowAllRegions="{Binding ShowAllAtlasRegionBoxes}"
+                                                      TextureRevision="{Binding SelectedAtlasPage.TextureRevision}" />
+                      </Border>
+                      <Grid ColumnDefinitions="*,6,*">
+                        <Button Grid.Column="0" Classes="gridActionBtn" Click="OnReplaceAtlasTextureClick"
+                                ToolTip.Tip="Replace atlas image (or drag &amp; drop onto preview)">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="Replace Atlas" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Classes="gridActionBtn" Click="OnExportTexturePngClick">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="#94A3B8" />
+                            <TextBlock Text="Save Atlas PNG" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <TextBox Classes="searchBox" Text="{Binding RegionSearchQuery}" Watermark="Filter atlas regions..." FontSize="11.5" />
+                </StackPanel>
+
+                <!-- Bottom: Uniform 2x2 Sprite Actions Card -->
+                <Border DockPanel.Dock="Bottom" Classes="inspectorCard" Margin="0,8,0,0">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Sprite &amp; Atlas Actions" Classes="cardTitle" />
+                    <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
+                      <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Click="OnUnpackSpritesClick" ToolTip.Tip="Extract all regions as upright PNGs">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="#94A3B8" />
+                          <TextBlock Text="Unpack All" />
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Click="OnRepackFolderClick" ToolTip.Tip="Pack PNG folder into atlas">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Repack}" Foreground="#94A3B8" />
+                          <TextBlock Text="Repack Folder" />
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Row="2" Grid.Column="0" Classes="gridActionBtn" Click="OnReplaceSpriteClick" ToolTip.Tip="Swap selected atlas region with a PNG">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Swap}" Foreground="{DynamicResource KariAccent}" />
+                          <TextBlock Text="Swap Sprite" />
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Click="OnExportSelectedSpriteClick">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="#94A3B8" />
+                          <TextBlock Text="Save Sprite" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <!-- Middle: Scrollable Regions List -->
+                <ListBox x:Name="AtlasRegionsListBox"
+                         Classes="inspectorList"
+                         ItemsSource="{Binding FilteredAtlasRegions}"
+                         SelectedItem="{Binding SelectedAtlasRegion}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="*,Auto" Margin="2,1">
+                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" FontFamily="Consolas, Monospace" FontSize="10" Opacity="0.65" Margin="6,0,0,0">
+                          <Run Text="{Binding Width}" />
+                          <Run Text="×" />
+                          <Run Text="{Binding Height}" />
+                          <Run Text=" @" />
+                          <Run Text="{Binding Degrees}" />
+                          <Run Text="°" />
+                        </TextBlock>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+              <!-- ============================================================ -->
+              <!-- SECTION 2: MEDIA (Animated GIF Clips & PNG Flipbooks)        -->
+              <!-- ============================================================ -->
+              <DockPanel IsVisible="{Binding IsInspectorMedia}" LastChildFill="True">
+                <!-- Clean 2-Way Segmented Sub-Bar -->
+                <Border DockPanel.Dock="Top" Classes="segmentedGroup" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,2,*">
+                    <Button Grid.Column="0" Classes="subSegBtn" Classes.active="{Binding IsMediaGif}"
+                            Command="{Binding SetMediaSubTabCommand}" CommandParameter="0" Content="GIF Clips" />
+                    <Button Grid.Column="2" Classes="subSegBtn" Classes.active="{Binding IsMediaFlipbooks}"
+                            Command="{Binding SetMediaSubTabCommand}" CommandParameter="1" Content="PNG Flipbooks" />
+                  </Grid>
+                </Border>
+
+                <Panel>
+                  <!-- 2A. ANIMATED GIF CLIPS -->
+                  <DockPanel IsVisible="{Binding IsMediaGif}" LastChildFill="True">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                      <Button Grid.Column="0" Click="OnImportGifClick" Classes="gridActionBtn" Padding="8,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Classes="sm" Data="{StaticResource Icon.Film}" Foreground="{DynamicResource KariAccent}" />
+                          <TextBlock Text="Import Animated GIF..." FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Column="1" Click="OnRazorSplitClipClick" Classes="studioBtn" Margin="6,0,0,0" Padding="9,6"
+                              IsEnabled="{Binding HasAnyMediaClips}"
+                              ToolTip.Tip="Razor Split GIF Clip at Playhead (Ctrl+K)">
+                        <PathIcon Classes="sm" Data="{StaticResource Icon.RazorSplit}" Foreground="#94A3B8" />
+                      </Button>
+                    </Grid>
+
+                    <!-- Docked Selected GIF Clip Properties Card -->
+                    <Border DockPanel.Dock="Bottom" Classes="inspectorCard"
+                            BorderBrush="#332DD4BF"
+                            IsVisible="{Binding HasSelectedMediaClip}"
+                            Margin="0,8,0,0">
+                      <StackPanel Spacing="7">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" />
+                            <TextBlock Text="Clip Properties" Classes="cardTitle" Foreground="#5EEAD4" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="curveBtn" Command="{Binding DeleteSelectedMediaClipCommand}" ToolTip.Tip="Delete Selected GIF Clip">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" Foreground="#F87171" />
+                          </Button>
+                        </Grid>
+
+                        <TextBlock Text="{Binding ClipInfoSummary}" FontSize="10" Opacity="0.72" TextWrapping="Wrap" />
+
+                        <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,Auto,Auto">
+                          <kari:ScrubNumberBox Grid.Row="0" Grid.Column="0" Margin="0,0,0,5" Label="Start" LabelAccent="#5EEAD4" Value="{Binding ClipStart}" Minimum="0" Step="0.05" FormatString="0.00" Suffix="s" ToolTip.Tip="Timeline Start" />
+                          <kari:ScrubNumberBox Grid.Row="0" Grid.Column="2" Margin="0,0,0,5" Label="Dur" LabelAccent="#5EEAD4" Value="{Binding ClipDuration}" Minimum="0.08" Step="0.05" FormatString="0.00" Suffix="s" ToolTip.Tip="Clip Duration" />
+
+                          <kari:ScrubNumberBox Grid.Row="1" Grid.Column="0" Margin="0,0,0,5" Label="In" LabelAccent="#A78BFA" Value="{Binding ClipSourceIn}" Minimum="0" Step="0.05" FormatString="0.00" Suffix="s" ToolTip.Tip="Source In" />
+                          <kari:ScrubNumberBox Grid.Row="1" Grid.Column="2" Margin="0,0,0,5" Label="Out" LabelAccent="#A78BFA" Value="{Binding ClipSourceOut}" Minimum="0.02" Step="0.05" FormatString="0.00" Suffix="s" ToolTip.Tip="Source Out" />
+
+                          <kari:ScrubNumberBox Grid.Row="2" Grid.Column="0" Label="Spd" LabelAccent="#FBBF24" Value="{Binding ClipSpeed}" Minimum="0.1" Maximum="8" Step="0.05" FormatString="0.00" Suffix="×" ToolTip.Tip="Speed (Alt+Drag clip edge)" />
+                          <ComboBox Grid.Row="2" Grid.Column="2" SelectedIndex="{Binding ClipBlendIndex}" HorizontalAlignment="Stretch" ToolTip.Tip="Blend Mode">
+                            <ComboBoxItem Content="Normal" />
+                            <ComboBoxItem Content="Additive" />
+                            <ComboBoxItem Content="Multiply" />
+                            <ComboBoxItem Content="Screen" />
+                          </ComboBox>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                          <CheckBox Content="Loop Clip" IsChecked="{Binding ClipLoop}" />
+                          <CheckBox Content="Enabled" IsChecked="{Binding ClipEnabled}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <ListBox Classes="inspectorList" ItemsSource="{Binding MediaClipsList}" SelectedItem="{Binding SelectedMediaClipRow}">
+                      <ListBox.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Delete GIF Clip" Command="{Binding DeleteSelectedMediaClipCommand}" />
+                        </ContextMenu>
+                      </ListBox.ContextMenu>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GifClipRowViewModel">
+                          <StackPanel Spacing="1" Margin="2,2">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5" Foreground="#5EEAD4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Summary}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </DockPanel>
+
+                  <!-- 2B. PNG FLIPBOOKS -->
+                  <DockPanel IsVisible="{Binding IsMediaFlipbooks}" LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Top" Text="Detected Slot Flipbooks" Classes="cardTitle" Opacity="0.85" Margin="0,2,0,8" />
+
+                    <Border DockPanel.Dock="Bottom" Classes="inspectorCard" Margin="0,8,0,0">
+                      <StackPanel Spacing="7">
+                        <TextBlock Text="Import PNG Sequence to Selected Layer" Classes="cardTitle" />
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="Prefix" Classes="fieldLabel" />
+                          <TextBox Grid.Column="1" Text="{Binding FlipbookPrefix}" FontSize="11.5" />
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="FPS" Classes="fieldLabel" />
+                          <kari:ScrubNumberBox Grid.Column="1" Label="FPS" LabelAccent="{DynamicResource KariAccent}" Value="{Binding FlipbookImportFps}" Step="1" FormatString="0" />
+                        </Grid>
+                        <Grid ColumnDefinitions="76,*">
+                          <TextBlock Grid.Column="0" Text="Blend" Classes="fieldLabel" />
+                          <ComboBox Grid.Column="1" SelectedIndex="{Binding FlipbookBlendIndex}" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Normal" />
+                            <ComboBoxItem Content="Additive" />
+                            <ComboBoxItem Content="Multiply" />
+                            <ComboBoxItem Content="Screen" />
+                          </ComboBox>
+                        </Grid>
+                        <Button Click="OnImportFlipbookFolderClick" Classes="gridActionBtn" Padding="8,6" Margin="0,2,0,0">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Classes="sm" Data="{StaticResource Icon.Film}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="Import PNG Sequence Folder..." FontSize="11.5" FontWeight="SemiBold" />
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </Border>
+
+                    <ListBox Classes="inspectorList" ItemsSource="{Binding Flipbooks}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Spacing="1" Margin="2,2">
+                            <TextBlock Text="{Binding SlotName}" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="{Binding Summary}" FontSize="10" Opacity="0.75" />
+                            <TextBlock Text="{Binding PrefixSample}" FontSize="10" Opacity="0.55" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </DockPanel>
+                </Panel>
+              </DockPanel>
+
+              <!-- ============================================================ -->
+              <!-- SECTION 3: MESH & WEIGHTS                                    -->
+              <!-- ============================================================ -->
+              <ScrollViewer IsVisible="{Binding IsInspectorMesh}">
+                <StackPanel Spacing="8" Margin="0,0,4,4">
+                  <!-- Active Slot Geometry Card -->
+                  <Border Classes="inspectorCard">
+                    <StackPanel Spacing="7">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Mesh}" Foreground="{DynamicResource KariAccent}" />
+                        <TextBlock Text="Active Layer Geometry" Classes="cardTitle" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding SelectedMeshSummary}" FontSize="11" Foreground="#CBD5E1" Opacity="0.88" TextWrapping="Wrap" />
+                      <Button Command="{Binding ConvertSelectedSlotToMeshCommand}"
+                              IsVisible="{Binding CanConvertSelectedSlotToMesh}"
+                              Classes="gridActionBtn" HorizontalAlignment="Stretch" Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                          <PathIcon Classes="sm" Data="{StaticResource Icon.Mesh}" Foreground="{DynamicResource KariAccent}" />
+                          <TextBlock Text="Convert Quad Region to Mesh" FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Mesh Topology & Auto-Trace Card -->
+                  <Border Classes="inspectorCard" IsEnabled="{Binding HasSelectedMesh}">
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="#94A3B8" />
+                        <TextBlock Text="Topology &amp; Auto-Trace" Classes="cardTitle" />
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,6,*">
+                        <kari:ScrubNumberBox Grid.Column="0" Label="Alpha" LabelAccent="{DynamicResource KariAccent}" Value="{Binding TraceAlphaThreshold}" Step="2" FormatString="0" />
+                        <kari:ScrubNumberBox Grid.Column="2" Label="Simp" LabelAccent="#94A3B8" Value="{Binding TraceSimplifyEpsilon}" Step="0.5" FormatString="0.#" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
+                        <Button Grid.Row="0" Grid.Column="0" Command="{Binding TraceAlphaHullCommand}" Classes="gridActionBtn">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="Auto-Trace" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Command="{Binding GenerateMeshInteriorCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Grid}" Foreground="#94A3B8" />
+                            <TextBlock Text="Interior Grid" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="0" Classes="gridActionBtn danger" Command="{Binding ResetMeshToQuadCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.ResetPose}" />
+                            <TextBlock Text="Reset Quad" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Command="{Binding SetToolCommand}" CommandParameter="EditMesh">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Mesh}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="Edit Vertices (M)" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Skinning & Weight Brush Card -->
+                  <Border Classes="inspectorCard" IsEnabled="{Binding HasSelectedMesh}">
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Weights}" Foreground="#94A3B8" />
+                        <TextBlock Text="Skinning &amp; Weight Brush" Classes="cardTitle" />
+                      </StackPanel>
+
+                      <Grid ColumnDefinitions="*,6,*">
+                        <Button Grid.Column="0" Classes="gridActionBtn" Command="{Binding BindSelectedBoneToMeshCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Plus}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="Bind Bone" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Classes="gridActionBtn danger" Command="{Binding UnbindSelectedBoneFromMeshCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" />
+                            <TextBlock Text="Unbind Bone" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
+                        <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Command="{Binding AutoWeightMeshCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="#94A3B8" />
+                            <TextBlock Text="Auto Weight" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Command="{Binding SmoothMeshWeightsCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveAuto}" Foreground="#94A3B8" />
+                            <TextBlock Text="Smooth" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="0" Classes="gridActionBtn" Command="{Binding PruneMeshWeightsCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CleanKeys}" Foreground="#94A3B8" />
+                            <TextBlock Text="Prune" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="2" Command="{Binding SetToolCommand}" CommandParameter="Weights" Classes="gridActionBtn">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Weights}" Foreground="{DynamicResource KariAccent}" />
+                            <TextBlock Text="Paint Brush (G)" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="76,*">
+                        <TextBlock Grid.Column="0" Text="Brush Mode" Classes="fieldLabel" />
+                        <ComboBox Grid.Column="1" SelectedIndex="{Binding WeightBrushModeIndex}" HorizontalAlignment="Stretch">
+                          <ComboBoxItem Content="Add Weight (Selected Bone)" />
+                          <ComboBoxItem Content="Remove Weight (Selected Bone)" />
+                        </ComboBox>
+                      </Grid>
+                      <Grid ColumnDefinitions="76,*,38">
+                        <TextBlock Grid.Column="0" Text="Radius" Classes="fieldLabel" />
+                        <Slider Grid.Column="1" Minimum="12" Maximum="160" Value="{Binding WeightBrushRadius}" kari:SliderReset.DefaultValue="46" Margin="0,0,6,0" />
+                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushRadius, StringFormat='{}{0:0}px'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                      <Grid ColumnDefinitions="76,*,38">
+                        <TextBlock Grid.Column="0" Text="Strength" Classes="fieldLabel" />
+                        <Slider Grid.Column="1" Minimum="0.05" Maximum="1.0" Value="{Binding WeightBrushStrength}" kari:SliderReset.DefaultValue="0.25" Margin="0,0,6,0" />
+                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushStrength, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+
+                      <TextBlock Text="Bound Bones" Classes="fieldLabel" Margin="0,2,0,0" />
+                      <ListBox Classes="inspectorList" ItemsSource="{Binding BoundMeshBones}" MaxHeight="110" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+
+              <!-- ============================================================ -->
+              <!-- SECTION 4: TOOLS (Motion Presets)                            -->
+              <!-- ============================================================ -->
+              <ScrollViewer IsVisible="{Binding IsInspectorTools}">
+                <StackPanel Spacing="8" Margin="0,0,4,4">
+                  <!-- Motion Presets -->
+                  <Border Classes="inspectorCard">
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="#FBBF24" />
+                        <TextBlock Text="Motion Presets" Classes="cardTitle" />
+                      </StackPanel>
+
+                      <Grid ColumnDefinitions="76,*,64">
+                        <TextBlock Grid.Column="0" Text="Intensity" Classes="fieldLabel" />
+                        <Slider Grid.Column="1" Minimum="0.01" Maximum="3.0" Value="{Binding PresetIntensity}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
+                        <kari:ScrubNumberBox Grid.Column="2" Value="{Binding PresetIntensity}" Minimum="0.01" Maximum="4" Step="0.01" FormatString="0.00" Suffix="×" />
+                      </Grid>
+                      <Grid ColumnDefinitions="76,92,*">
+                        <TextBlock Grid.Column="0" Text="Cycles" Classes="fieldLabel" />
+                        <NumericUpDown Grid.Column="1" Minimum="1" Maximum="6" Increment="1" Value="{Binding PresetCycles}" FormatString="0" />
+                        <CheckBox Grid.Column="2" Content="Cascade" IsChecked="{Binding PresetCascadeChildren}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto,6,Auto">
+                        <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="IdleBreathe" Content="Idle Breathe" ToolTip.Tip="Gentle breathing scale + rise on selected bone" />
+                        <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="HairCapeSway" Content="Hair / Cape Sway" ToolTip.Tip="Sinusoidal rotation wave down child bones" />
+                        <Button Grid.Row="2" Grid.Column="0" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="FloatingBob" Content="Floating Bob" ToolTip.Tip="Smooth vertical hover + subtle tilt" />
+                        <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="ParallaxDrift" Content="Parallax Drift" ToolTip.Tip="Subtle figure-8 drift on selected bone" />
+                        <Button Grid.Row="4" Grid.Column="0" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="GlowPulse" Content="Glow Pulse" ToolTip.Tip="Smooth alpha breathing on selected layer" />
+                        <Button Grid.Row="4" Grid.Column="2" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="ShimmerFlash" Content="Shimmer Flash" ToolTip.Tip="Periodic shimmer flash on selected layer" />
+                      </Grid>
+                      <TextBlock Text="Presets are added as adjustment layers on the timeline's motion track. They never change keyframes and are baked into keys only on export." TextWrapping="Wrap" FontSize="10.5" Foreground="#94A3B8" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Selected motion layer -->
+                  <Border Classes="inspectorCard" IsVisible="{Binding HasSelectedMotionLayer}">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding SelectedMotionLayerTitle}" Classes="cardTitle" TextTrimming="CharacterEllipsis" />
+                        <CheckBox Grid.Column="1" Content="On" IsChecked="{Binding SelectedLayerEnabled}" />
+                      </Grid>
+                      <Grid ColumnDefinitions="76,*,64">
+                        <TextBlock Grid.Column="0" Text="Intensity" Classes="fieldLabel" />
+                        <Slider Grid.Column="1" Minimum="0.01" Maximum="3.0" Value="{Binding SelectedLayerIntensity}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
+                        <kari:ScrubNumberBox Grid.Column="2" Value="{Binding SelectedLayerIntensity}" Minimum="0.01" Maximum="4" Step="0.01" FormatString="0.00" Suffix="×" />
+                      </Grid>
+                      <Grid ColumnDefinitions="76,92,*">
+                        <TextBlock Grid.Column="0" Text="Cycles" Classes="fieldLabel" />
+                        <NumericUpDown Grid.Column="1" Minimum="1" Maximum="64" Increment="1" Value="{Binding SelectedLayerCycles}" FormatString="0" />
+                        <CheckBox Grid.Column="2" Content="Cascade" IsChecked="{Binding SelectedLayerCascade}" IsVisible="{Binding SelectedLayerIsSway}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                      </Grid>
+                      <Button Classes="gridActionBtn" Command="{Binding DeleteSelectedMotionLayerCommand}" Content="Delete Layer" HorizontalAlignment="Stretch" ToolTip.Tip="Remove this motion layer (Delete in the timeline also works)" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 1B: STATIC BANNER & SPRITE-SHEET UI TEXTURE EDITOR           -->
+      <!-- ================================================================= -->
+      <Panel IsVisible="{Binding IsUiTextureEditorView}">
+        <views:UiTextureEditorView DataContext="{Binding UiTextures}" />
+      </Panel>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 2: PREMIERE-STYLE FULL-SCREEN EXPORT PAGE                    -->
+      <!-- ================================================================= -->
+      <views:ExportPageView x:Name="ExportPage" IsVisible="{Binding IsSpineExportView}" />
+      <Panel IsVisible="{Binding IsUiTextureExportView}">
+        <views:UiTextureExportView DataContext="{Binding UiTextures}" />
+      </Panel>
+    </Grid>
+  </DockPanel>
+
+  <!-- =================================================================== -->
+  <!-- GLOBAL FLOATING TOAST HUD (Kari.UI KariToastHost)                   -->
+  <!-- =================================================================== -->
+  <kari:KariToastHost Service="{Binding ToastService}"
+                      Margin="16,0,16,38" />
+
+  <!-- F1 keyboard shortcut list -->
+  <views:ShortcutsOverlay x:Name="ShortcutsOverlay" />
+  </Panel>
+</kari:KariWindow>

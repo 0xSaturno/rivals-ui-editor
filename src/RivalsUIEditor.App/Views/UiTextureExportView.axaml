@@ -1,0 +1,301 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:RivalsUIEditor.App.Controls"
+             xmlns:kari="using:Kari.UI.Controls"
+             xmlns:views="using:RivalsUIEditor.App.Views"
+             xmlns:vm="using:RivalsUIEditor.App.ViewModels"
+             x:Class="RivalsUIEditor.App.Views.UiTextureExportView"
+             x:DataType="vm:UiTextureWorkspaceViewModel">
+
+  <Grid ColumnDefinitions="*,340" Background="#111520">
+
+    <!-- =================================================================== -->
+    <!-- LEFT: LIVE EXPORT PREVIEW MONITOR                                   -->
+    <!-- =================================================================== -->
+    <DockPanel Grid.Column="0" LastChildFill="True">
+      <!-- Top Monitor Bar -->
+      <Border DockPanel.Dock="Top"
+              Background="#161A24"
+              BorderBrush="#252B3B"
+              BorderThickness="0,0,0,1"
+              Padding="12,7">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Background="{DynamicResource KariAccentTint}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding AssetBadge}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource KariAccentText}" />
+            </Border>
+            <TextBlock Text="{Binding AssetTitle}" FontSize="13" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ExportTargetSummary}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="4,0,0,0" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <ToggleButton Classes="overlayChip"
+                          Height="26" Padding="8,2"
+                          IsVisible="{Binding CanShowWidgetPreview}"
+                          IsChecked="{Binding ShowExportWidgetPreview}"
+                          ToolTip.Tip="Preview inside the real in-game WBP_Nameplate_V2 widget">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" />
+                <TextBlock Text="Widget" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <ToggleButton Classes="studioBtn"
+                          IsChecked="{Binding ShowOriginal}"
+                          Content="Before / Original" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- In-Game Nameplate Widget Options Strip (Static Banners when Widget Preview is enabled) -->
+      <views:UiWidgetControlBar DockPanel.Dock="Top"
+                                IsVisible="{Binding IsExportWidgetPreviewActive}" />
+
+      <!-- Bottom Studio Transport & Playhead Scrubber Bar (Flipbooks Only) -->
+      <Border DockPanel.Dock="Bottom"
+              IsVisible="{Binding IsFlipbook}"
+              Background="#161922"
+              BorderBrush="#252B3B"
+              BorderThickness="0,1,0,0"
+              Padding="12,8">
+        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+          <!-- Row 0: Timecode | Playhead Scrubber | Grid/FPS Pill -->
+          <Border Grid.Row="0" Grid.Column="0"
+                  Background="#12151D" BorderBrush="#262D3F" BorderThickness="1"
+                  CornerRadius="5" Padding="8,4" Margin="0,0,10,6" VerticalAlignment="Center">
+            <TextBlock Text="{Binding TimeReadoutText}"
+                       FontFamily="Consolas, Monospace" FontSize="11"
+                       Foreground="#E2E8F0" MinWidth="175" />
+          </Border>
+
+          <controls:PlayheadScrubberControl x:Name="ExportFlipbookPlayheadScrubber"
+                                            Grid.Row="0" Grid.Column="1"
+                                            CurrentTime="{Binding PlaybackTime, Mode=TwoWay}"
+                                            Duration="{Binding PlaybackDuration}"
+                                            Fps="{Binding PlaybackFps}"
+                                            Margin="0,0,10,6"
+                                            VerticalAlignment="Center" />
+
+          <Border Grid.Row="0" Grid.Column="2"
+                  Background="#1A2233" BorderBrush="#2E3A54" BorderThickness="1"
+                  CornerRadius="5" Padding="8,4" Margin="0,0,0,6" VerticalAlignment="Center">
+            <TextBlock Text="{Binding GridReadoutText}"
+                       FontFamily="Consolas, Monospace" FontSize="10.5"
+                       Foreground="#CBD5E1" />
+          </Border>
+
+          <!-- Row 1: Centered Borderless Playback Transport -->
+          <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
+                      Orientation="Horizontal" Spacing="2"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Button Classes="transportBtn" Command="{Binding JumpToFirstFrameCommand}" ToolTip.Tip="First Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.FirstFrame}" />
+            </Button>
+            <Button Classes="transportBtn" Command="{Binding StepBackwardCommand}" ToolTip.Tip="Previous Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.PrevFrame}" />
+            </Button>
+            <Button Classes="playHero" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause">
+              <Grid>
+                <PathIcon Width="13" Height="13" Margin="1.5,0,0,0" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+              </Grid>
+            </Button>
+            <Button Classes="transportBtn" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.NextFrame}" />
+            </Button>
+            <Button Classes="transportBtn" Command="{Binding JumpToLastFrameCommand}" ToolTip.Tip="Last Frame">
+              <PathIcon Classes="xs" Data="{StaticResource Icon.LastFrame}" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Center SkiaSharp Preview -->
+      <Panel Background="#111520">
+        <controls:UiTexturePreviewControl x:Name="ExportPreviewControl" />
+      </Panel>
+    </DockPanel>
+
+    <!-- =================================================================== -->
+    <!-- RIGHT: EXPORT SETTINGS, RETARGETING & QUICK PREVIEW EXPORTS         -->
+    <!-- =================================================================== -->
+    <Border Grid.Column="1"
+            Background="#161A24"
+            BorderBrush="#252B3B"
+            BorderThickness="1,0,0,0">
+      <DockPanel LastChildFill="True">
+
+        <!-- Sticky Bottom Export CTA -->
+        <Border DockPanel.Dock="Bottom"
+                Background="#131722"
+                BorderBrush="#252B3B"
+                BorderThickness="0,1,0,0"
+                Padding="12,10">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding ExportStatusMessage}"
+                       FontSize="11"
+                       Foreground="#94A3B8"
+                       TextWrapping="Wrap" />
+
+            <Grid ColumnDefinitions="*,8,Auto">
+              <Button Grid.Column="0"
+                      Classes="exportHeroBtn"
+                      HorizontalAlignment="Stretch"
+                      Height="36"
+                      IsEnabled="{Binding !IsBusy}"
+                      Click="OnExportModClick">
+                <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                  <kari:KariSpinner Width="14" Height="14" StrokeThickness="1.2"
+                                    Foreground="White" PlanetBrush="#CCFFFFFF" TrackBrush="#44FFFFFF"
+                                    IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.Export}" IsVisible="{Binding !IsBusy}" />
+                  <TextBlock Text="Export Mod (.uasset / .uexp)" FontSize="12.5" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2"
+                      Classes="studioBtn"
+                      Height="36"
+                      Padding="10,0"
+                      IsVisible="{Binding HasLastExportedDirectory}"
+                      Click="OnOpenOutputFolderClick"
+                      ToolTip.Tip="Open exported folder in File Explorer">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.FolderOpen}" Foreground="#94A3B8" />
+              </Button>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Scrollable Export Inspector Cards -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="10" Margin="12">
+
+            <!-- 1. TARGET ASSET / RETARGETING -->
+            <Border Classes="inspectorCard">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="Target Game Asset" Classes="cardTitle" />
+                  <Button Grid.Column="1"
+                          Classes="studioBtn"
+                          Padding="7,2"
+                          IsVisible="{Binding IsRetargeted}"
+                          Command="{Binding ResetExportTargetToOriginalCommand}">
+                    <TextBlock Text="Use Original" FontSize="10.5" />
+                  </Button>
+                </Grid>
+
+                <TextBox Classes="searchBox"
+                         Text="{Binding ExportTargetSearch}"
+                         Watermark="Search target asset to retarget onto..." />
+
+                <ListBox Classes="inspectorList"
+                         ItemsSource="{Binding FilteredExportTargets}"
+                         SelectedItem="{Binding SelectedExportTarget}"
+                         Height="155">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:UiTextureTargetRow">
+                      <Grid ColumnDefinitions="*,Auto" Margin="2,2">
+                        <StackPanel Grid.Column="0" Spacing="1">
+                          <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Id}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#64748B" />
+                        </StackPanel>
+                        <Border Grid.Column="1"
+                                Background="#1E293B"
+                                CornerRadius="4"
+                                Padding="6,2"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Badge}" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource KariAccentText}" />
+                        </Border>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+            </Border>
+
+            <!-- 2. PAIRED TEXTURE SLOTS -->
+            <Border Classes="inspectorCard">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Included Texture Slots" Classes="cardTitle" />
+                <ListBox Classes="inspectorList"
+                         ItemsSource="{Binding SlotRows}"
+                         SelectedItem="{Binding SelectedSlotRow}"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:UiTextureSlotRowViewModel">
+                      <Grid ColumnDefinitions="Auto,*,Auto" Margin="2,2" ToolTip.Tip="{Binding PackagePath}">
+                        <CheckBox Grid.Column="0" IsChecked="{Binding IsIncluded}" Margin="0,0,6,0" ToolTip.Tip="Include in export" />
+                        <StackPanel Grid.Column="1" Spacing="1">
+                          <TextBlock Text="{Binding Role}" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0" />
+                          <TextBlock Text="{Binding DimensionsText}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#94A3B8" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="2"
+                                  Content="Auto"
+                                  FontSize="10"
+                                  IsVisible="{Binding CanAutoGenerate}"
+                                  IsChecked="{Binding AutoGenerateFromPrimary}"
+                                  ToolTip.Tip="Auto-generate this paired texture from the primary image/sheet" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+            </Border>
+
+            <!-- 3. OUTPUT SETTINGS -->
+            <Border Classes="inspectorCard">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Output Directory" Classes="cardTitle" />
+
+                <Grid ColumnDefinitions="*,6,Auto">
+                  <TextBox Grid.Column="0"
+                           Text="{Binding ExportOutputDirectory}"
+                           FontSize="11"
+                           Watermark="Output directory..." />
+                  <Button Grid.Column="2"
+                          Classes="studioBtn"
+                          Padding="10,5"
+                          Click="OnBrowseOutputDirClick">
+                    <TextBlock Text="Browse..." FontSize="11" />
+                  </Button>
+                </Grid>
+
+                <CheckBox Content="Preserve Marvel/Content/... folder hierarchy"
+                          IsChecked="{Binding PreserveContentHierarchy}" />
+              </StackPanel>
+            </Border>
+
+            <!-- 4. QUICK PREVIEW EXPORTS -->
+            <Border Classes="inspectorCard" IsVisible="{Binding HasShowcasePreviews}">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Mod Showcase Previews" Classes="cardTitle" />
+
+                <Button Classes="gridActionBtn"
+                        HorizontalAlignment="Stretch"
+                        IsVisible="{Binding IsStaticBanner}"
+                        Click="OnExportWidgetPngClick"
+                        ToolTip.Tip="Render static banner inside the real in-game nameplate widget as a transparent PNG">
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" Foreground="#94A3B8" />
+                    <TextBlock Text="Export Widget Preview PNG..." />
+                  </StackPanel>
+                </Button>
+
+                <Button Classes="gridActionBtn"
+                        HorizontalAlignment="Stretch"
+                        IsVisible="{Binding IsFlipbook}"
+                        Click="OnExportFlipbookGifClick"
+                        ToolTip.Tip="Export looping animated GIF of this sprite sheet for Nexus/Discord">
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#94A3B8" />
+                    <TextBlock Text="Export Animated GIF..." />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+  </Grid>
+</UserControl>

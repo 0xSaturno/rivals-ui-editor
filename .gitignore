@@ -1,0 +1,48 @@
+# Build & publish outputs
+bin/
+obj/
+publish/
+publish-*/
+publish_*/
+dist/
+out/
+*.nupkg
+*.pdb
+*.exe
+*.dll
+!vendor/UAssetToolRivals/src/UAssetAPI/repak_bind.dll
+!vendor/UAssetToolRivals/src/UAssetTool/runtimes/win-x64/native/ispc_texcomp.dll
+
+# IDE & editor state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+*.cache
+
+# Tests, logs & local scratch
+TestResults/
+*.log
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Game & mod dumps
+*.usmap
+*.pak
+*.utoc
+*.ucas
+*.uasset
+*.uexp
+*.ubulk
+*.ruiproj
+*.zip
+
+# Local-only root folders
+/tests/
+/docs/
+/asset_examples/

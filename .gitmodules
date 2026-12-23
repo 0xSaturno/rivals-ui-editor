@@ -1,0 +1,4 @@
+[submodule "vendor/Kari.UI"]
+	path = vendor/Kari.UI
+	url = https://github.com/0xSaturno/Kari.UI.git
+	branch = main
