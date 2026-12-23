@@ -60,6 +60,7 @@ public partial class MainWindow : KariWindow
         };
         ViewportControl.BonePicked += idx => _vm?.SelectBoneFromViewport(idx);
         ViewportControl.SlotPicked += idx => _vm?.SelectSlotFromViewport(idx);
+        ViewportControl.ImagesDragged += (move, action, ended) => _vm?.MoveSelectedImages(move, action, ended);
         ViewportControl.SlotTogglePicked += idx => _vm?.ToggleSlotSelectionFromViewport(idx);
         ViewportControl.CompareSplitRatioChanged += r => _vm?.HandleViewportCompareSplitChanged(r);
         ViewportControl.BoneDragUpdated += (idx, pose) => _vm?.HandleViewportBoneDragUpdated(idx, pose);
@@ -69,6 +70,9 @@ public partial class MainWindow : KariWindow
         ViewportControl.ChainPoseUpdated += (effIdx, poses) => _vm?.HandleViewportChainPoseUpdated(effIdx, poses);
         ViewportControl.ChainPoseCommitted += (effIdx, start, final) => _vm?.HandleViewportChainPoseCommitted(effIdx, start, final);
         ViewportControl.MeshEditCommitted += (mesh, before, after, desc) => _vm?.HandleMeshEditCommitted(mesh, before, after, desc);
+        ViewportControl.WeightVertexPicked += vertex => _vm?.HandleWeightVertexPicked(vertex);
+        ViewportControl.WeightVertexDragged += percent => _vm?.HandleWeightVertexDragged(percent);
+        ViewportControl.WeightVertexDragEnded += () => _vm?.CommitVertexWeight();
         ViewportControl.DeformKeyCommitted += (slotIdx, mesh, verts) => _vm?.HandleDeformKeyCommitted(slotIdx, mesh, verts);
         ViewportControl.CreateBoneCommitted += (pIdx, lx, ly, rot, len) => _vm?.HandleCreateBoneCommitted(pIdx, lx, ly, rot, len);
 
@@ -111,10 +115,10 @@ public partial class MainWindow : KariWindow
         SceneLayersDropHost.AddHandler(DragDrop.DragLeaveEvent, OnSpinePngLayerDragLeave);
         SceneLayersDropHost.AddHandler(DragDrop.DropEvent, OnSpinePngLayerDrop);
 
-        SpineViewportDropHost.AddHandler(DragDrop.DragEnterEvent, OnSpinePngLayerDragOver);
-        SpineViewportDropHost.AddHandler(DragDrop.DragOverEvent, OnSpinePngLayerDragOver);
-        SpineViewportDropHost.AddHandler(DragDrop.DragLeaveEvent, OnSpinePngLayerDragLeave);
-        SpineViewportDropHost.AddHandler(DragDrop.DropEvent, OnSpinePngLayerDrop);
+        ViewerPanel.AddHandler(DragDrop.DragEnterEvent, OnSpinePngLayerDragOver);
+        ViewerPanel.AddHandler(DragDrop.DragOverEvent, OnSpinePngLayerDragOver);
+        ViewerPanel.AddHandler(DragDrop.DragLeaveEvent, OnSpinePngLayerDragLeave);
+        ViewerPanel.AddHandler(DragDrop.DropEvent, OnSpinePngLayerDrop);
 
         SlotsListBox.AddHandler(PointerPressedEvent, OnSlotsListPointerPressed, RoutingStrategies.Tunnel);
         SlotsListBox.AddHandler(PointerMovedEvent, OnSlotsListPointerMoved, RoutingStrategies.Tunnel);
@@ -133,6 +137,8 @@ public partial class MainWindow : KariWindow
         Closed += (_, _) => _running = false;
         KeyDown += OnMainKeyDown;
         AddHandler(KeyDownEvent, (_, e) => ShortcutsOverlay.HandlePreviewKey(e), RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnPreviewSpace, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, OnPreviewSpace, RoutingStrategies.Tunnel); // buttons click on release
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -253,7 +259,7 @@ public partial class MainWindow : KariWindow
             };
             vm.PropertyChanged += (_, args) =>
             {
-                if (args.PropertyName == nameof(MainViewModel.ShowTimelineDock))
+                if (args.PropertyName is nameof(MainViewModel.ShowTimelineDock) or nameof(MainViewModel.IsAnimateMode))
                     SyncTimelineDockRow();
                 else if (args.PropertyName == nameof(MainViewModel.SelectedMainTabIndex))
                     SyncExportPageLifecycle();
@@ -269,6 +275,8 @@ public partial class MainWindow : KariWindow
             SyncTimelineDockRow();
         }
     }
+
+    private void OnVertexWeightCommitted(object? sender, double value) => _vm?.CommitVertexWeight();
 
     private void ScrollActiveInspectorLists()
     {
@@ -424,6 +432,7 @@ public partial class MainWindow : KariWindow
         // Potential drag-reorder start (do not mark Handled so normal / Shift / Ctrl selection works)
         if (row != null)
         {
+            if (_vm.PicksImages) _vm.SelectedBone = null; // the image was picked, not the bone selected before
             _layerDragRow = row;
             _layerDragStartPos = pt.Position;
             _isDraggingLayers = false;
@@ -970,7 +979,7 @@ public partial class MainWindow : KariWindow
     {
         if (_vm == null || WorkspaceSplitGrid.RowDefinitions.Count < 3) return;
         var row = WorkspaceSplitGrid.RowDefinitions[2];
-        if (_vm.ShowTimelineDock)
+        if (_vm.ShowTimelineDock && _vm.IsAnimateMode)
         {
             row.MinHeight = 170;
             row.Height = new GridLength(Math.Max(170, _savedTimelineDockHeight), GridUnitType.Pixel);
@@ -1547,12 +1556,21 @@ public partial class MainWindow : KariWindow
             string? path = f.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path) &&
                 File.Exists(path) &&
-                AtlasTextureLoader.IsSupportedImageExtension(path))
+                (AtlasTextureLoader.IsSupportedImageExtension(path) || IsGif(path)))
             {
                 list.Add(path);
             }
         }
         return list;
+    }
+
+    private static bool IsGif(string path) => Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Images become layers and GIFs become clips on the timeline.</summary>
+    private async Task AddSpritesAsync(MainViewModel vm, IReadOnlyList<string> paths)
+    {
+        await vm.ImportPngLayersAsync(paths.Where(p => !IsGif(p)).ToList());
+        foreach (string gif in paths.Where(IsGif)) await vm.ImportGifFileAsync(gif);
     }
 
     private void HideSpinePngLayerDropOverlays()
@@ -1567,6 +1585,7 @@ public partial class MainWindow : KariWindow
         {
             HideSpinePngLayerDropOverlays();
             e.DragEffects = DragDropEffects.None;
+            if (_vm != null) _vm.StatusText = "Open or create a nameplate first, then drop images on it.";
             return;
         }
 
@@ -1575,6 +1594,7 @@ public partial class MainWindow : KariWindow
         {
             HideSpinePngLayerDropOverlays();
             e.DragEffects = DragDropEffects.None;
+            if (e.Data.Contains(DataFormats.Files)) _vm.StatusText = "Only images can be added as sprites: PNG, GIF, TGA, DDS, WebP, JPG or BMP.";
             e.Handled = true;
             return;
         }
@@ -1584,7 +1604,7 @@ public partial class MainWindow : KariWindow
 
         string label = images.Count == 1
             ? $"Drop '{Path.GetFileName(images[0])}' to add layer"
-            : $"Drop {images.Count} PNGs to add layers";
+            : $"Drop {images.Count} images to add layers";
 
         bool isLayersList = ReferenceEquals(sender, SceneLayersDropHost);
         SceneLayersDropLabel.Text = label;
@@ -1593,13 +1613,7 @@ public partial class MainWindow : KariWindow
         SpineViewportDropOverlay.IsVisible = !isLayersList;
     }
 
-    private void OnSpinePngLayerDragLeave(object? sender, DragEventArgs e)
-    {
-        if (ReferenceEquals(sender, SceneLayersDropHost))
-            SceneLayersDropOverlay.IsVisible = false;
-        else if (ReferenceEquals(sender, SpineViewportDropHost))
-            SpineViewportDropOverlay.IsVisible = false;
-    }
+    private void OnSpinePngLayerDragLeave(object? sender, DragEventArgs e) => HideSpinePngLayerDropOverlays();
 
     private async void OnSpinePngLayerDrop(object? sender, DragEventArgs e)
     {
@@ -1610,7 +1624,23 @@ public partial class MainWindow : KariWindow
         if (images.Count == 0) return;
 
         e.Handled = true;
-        await _vm.ImportPngLayersAsync(images);
+        await AddSpritesAsync(_vm, images);
+    }
+
+    private async void OnAddSpriteClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm == null || !_vm.HasLoadedRig) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Add Sprite",
+            AllowMultiple = true,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Images") { Patterns = AtlasTextureLoader.SupportedExtensions.Append(".gif").Select(x => "*" + x).ToArray() }
+            }
+        });
+        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (paths.Count > 0) await AddSpritesAsync(_vm, paths);
     }
 
     private async void OnUnpackSpritesClick(object? sender, RoutedEventArgs e)
@@ -1688,6 +1718,17 @@ public partial class MainWindow : KariWindow
 
     private void OnShowShortcutsClick(object? sender, RoutedEventArgs e) => ShortcutsOverlay.Toggle();
 
+    /// <summary>Space plays or pauses before the focused button or list can use it. Text fields still get their spaces.</summary>
+    private void OnPreviewSpace(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Space || e.KeyModifiers != KeyModifiers.None || e.Source is TextBox) return;
+        if (_vm == null || _isConfirmingUnsaved || _vm.SelectedMainTabIndex is not (1 or 2)) return;
+        e.Handled = true;
+        if (e.RoutedEvent == KeyUpEvent) return;
+        if (_vm.IsEditingUiTexture) _vm.UiTextures.TogglePlayPause();
+        else _vm.TogglePlayPause();
+    }
+
     private void OnMainKeyDown(object? sender, KeyEventArgs e)
     {
         if (_vm == null || _isConfirmingUnsaved) return;
@@ -1735,10 +1776,6 @@ public partial class MainWindow : KariWindow
             {
                 switch (e.Key)
                 {
-                    case Key.Space:
-                        _vm.TogglePlayPause();
-                        e.Handled = true;
-                        return;
                     case Key.Left:
                         _vm.StepBackward();
                         e.Handled = true;
@@ -1880,10 +1917,6 @@ public partial class MainWindow : KariWindow
         {
             switch (e.Key)
             {
-                case Key.Space:
-                    _vm.TogglePlayPause();
-                    e.Handled = true;
-                    return;
                 case Key.Q:
                     _vm.ActiveTool = ViewportTool.Select;
                     e.Handled = true;
@@ -1916,6 +1949,11 @@ public partial class MainWindow : KariWindow
                     _vm.ActiveTool = ViewportTool.CreateBone;
                     e.Handled = true;
                     return;
+                case Key.H when _vm.FindSlotRow(ViewportControl.HoveredSlotIndex) is { } row:
+                    _vm.ToggleSlotVisibility(row, altSolo: false);
+                    ViewportControl.UpdateHoveredSlot(); // on to the layer beneath, so H can peel a stack
+                    e.Handled = true;
+                    return;
                 case Key.I:
                     _vm.ToggleAutoIk();
                     e.Handled = true;
@@ -1928,40 +1966,42 @@ public partial class MainWindow : KariWindow
                     _vm.KeyActiveTool();
                     e.Handled = true;
                     return;
-                case Key.OemOpenBrackets:
+                // Rig mode hides the timeline, so its keys must not change it unseen
+                case Key.OemOpenBrackets when _vm.IsAnimateMode:
                     _vm.SetWorkAreaStartToPlayhead();
                     e.Handled = true;
                     return;
-                case Key.OemCloseBrackets:
+                case Key.OemCloseBrackets when _vm.IsAnimateMode:
                     _vm.SetWorkAreaEndToPlayhead();
                     e.Handled = true;
                     return;
-                case Key.Delete:
+                case Key.Delete when _vm.IsAnimateMode:
                     if (TimelineControl.DeleteSelectedKey() > 0)
                         e.Handled = true;
                     return;
                 case Key.F3:
                     _vm.ShowHudStats = !_vm.ShowHudStats;
-                    _vm.ShowToast("HUD", _vm.ShowHudStats ? "Stats HUD shown" : "Stats HUD hidden", ToastKind.Info, 1400);
+                    _vm.ShowToast("STATS", _vm.ShowHudStats ? "FPS and triangle counts shown" : "FPS and triangle counts hidden", ToastKind.Info, 1400);
                     e.Handled = true;
                     return;
             }
         }
 
-        // Arrow keys: Nudge selected bone when Translate tool is active, otherwise step frames
+        // Arrow keys: Nudge the selected bone or image when Translate tool is active, otherwise step frames
         if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down &&
             (mods == KeyModifiers.None || mods == KeyModifiers.Shift))
         {
-            if (_vm.ActiveTool == ViewportTool.Translate && _vm.HasSelectedBone)
+            if (_vm.ActiveTool == ViewportTool.Translate && (_vm.HasSelectedBone || _vm.IsRigMode))
             {
                 float step = mods == KeyModifiers.Shift ? 1f : 10f;
                 float dx = e.Key == Key.Right ? step : e.Key == Key.Left ? -step : 0f;
                 float dy = e.Key == Key.Up ? step : e.Key == Key.Down ? -step : 0f;
-                _vm.NudgeSelectedBone(dx, dy);
+                _vm.NudgeSelection(dx, dy);
                 e.Handled = true;
                 return;
             }
 
+            if (_vm.IsRigMode) return;
             if (e.Key == Key.Right) { _vm.StepForward(); e.Handled = true; }
             else if (e.Key == Key.Left) { _vm.StepBackward(); e.Handled = true; }
         }

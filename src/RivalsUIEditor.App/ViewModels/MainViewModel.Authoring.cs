@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -61,7 +62,7 @@ public sealed partial class MainViewModel
 
     public EditorMode CurrentEditorMode => IsRigMode ? EditorMode.Rig : EditorMode.Animate;
     public TransformSpace CurrentTransformSpace => (TransformSpace)Math.Clamp(SelectedSpaceIndex, 0, 2);
-    public string ModeButtonLabel => IsRigMode ? "RIG MODE (Bind Pose)" : "ANIMATE MODE";
+    public string ModeButtonLabel => IsRigMode ? "RIG · Setup pose" : "ANIMATE";
     public bool IsAnimateMode => !IsRigMode;
     public bool ShowAutoIkParameters => IsAnimateMode && AutoIkEnabled;
 
@@ -79,6 +80,7 @@ public sealed partial class MainViewModel
     private readonly Dictionary<int, BonePose> _uncommittedAnimatePoses = new();
 
     [ObservableProperty] private bool _hasSelectedBone;
+    [ObservableProperty] private bool _hasNumericTarget;
     [ObservableProperty] private string _selectedBoneHeader = "No bone selected";
     [ObservableProperty] private string _selectedBoneName = string.Empty;
     public bool CanRenameSelectedBone => SelectedBone != null && SelectedBone.Index > 0;
@@ -104,6 +106,8 @@ public sealed partial class MainViewModel
     [ObservableProperty] private IBrush _shearDotBrush = DotGrey;
     [ObservableProperty] private IBrush _slotAttachmentDotBrush = DotGrey;
     [ObservableProperty] private IBrush _slotAlphaDotBrush = DotGrey;
+    [ObservableProperty] private string _slotAttachmentHint = string.Empty;
+    [ObservableProperty] private string _slotAlphaHint = string.Empty;
 
     // =========================================================================
     // Slot & Constraint Inspector Editing
@@ -250,6 +254,7 @@ public sealed partial class MainViewModel
     partial void OnIsRigModeChanged(bool value)
     {
         ClearRigLiveDragBaseline(restore: true);
+        if (SelectedBone == null) TargetSelectedImage();
         OnPropertyChanged(nameof(ModeButtonLabel));
         OnPropertyChanged(nameof(IsAnimateMode));
         OnPropertyChanged(nameof(ShowAutoIkParameters));
@@ -264,9 +269,9 @@ public sealed partial class MainViewModel
         PushAuthoringState();
         ViewportRedrawRequested?.Invoke();
         StatusText = value
-            ? "Switched to RIG MODE — edits directly modify bind pose (Ctrl+Tab to return)."
+            ? "Switched to RIG MODE — edits change the setup pose (Ctrl+Tab to return)."
             : "Switched to ANIMATE MODE — edits pose & keyframes at current time.";
-        ShowToast("MODE", value ? "Rig Mode (Bind Pose)" : "Animate Mode", ToastKind.Info, 1700);
+        ShowToast("MODE", value ? "Rig Mode (Setup Pose)" : "Animate Mode", ToastKind.Info, 1700);
     }
 
     partial void OnActiveToolChanged(ViewportTool value)
@@ -276,6 +281,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsRotateTool));
         OnPropertyChanged(nameof(IsScaleTool));
         OnPropertyChanged(nameof(IsShearTool));
+        if (SelectedBone == null) TargetSelectedImage();
         NotifyMeshAndWeightToolFlags();
         if (value is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear or ViewportTool.CreateBone && !ShowBones)
             ShowBones = true;
@@ -1067,26 +1073,46 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    public void FlipBoneScaleX()
-    {
-        if (CurrentRigState == null || SelectedBone == null) return;
-        int idx = SelectedBone.Index;
-        var cur = IsRigMode ? BonePose.FromData(CurrentDocument!.Bones[idx]) : BonePose.FromState(CurrentRigState.Bones[idx]);
-        HandleViewportBoneDragCommitted(idx, cur, cur with { ScaleX = -cur.ScaleX });
-    }
+    public void FlipBoneScaleX() => EditNumericTarget(p => p with { ScaleX = -p.ScaleX });
 
     [RelayCommand]
-    public void FlipBoneScaleY()
+    public void FlipBoneScaleY() => EditNumericTarget(p => p with { ScaleY = -p.ScaleY });
+
+    /// <summary>Rig mode: moves the picked images in world space and leaves every bone where it is.</summary>
+    public void MoveSelectedImages(Matrix3x2 move, string action, bool commit)
     {
-        if (CurrentRigState == null || SelectedBone == null) return;
-        int idx = SelectedBone.Index;
-        var cur = IsRigMode ? BonePose.FromData(CurrentDocument!.Bones[idx]) : BonePose.FromState(CurrentRigState.Bones[idx]);
-        HandleViewportBoneDragCommitted(idx, cur, cur with { ScaleY = -cur.ScaleY });
+        if (CurrentDocument == null || CurrentRigState == null || !IsRigMode) return;
+        var baseline = EnsureRigLiveDragBaseline(CurrentDocument);
+        baseline.Restore();
+        var layers = GetActiveTargetSlots();
+        var delta = ImageCompensationHelper.MoveImages(CurrentRigState, layers.Select(r => r.Index), move);
+        if (!commit)
+        {
+            delta.ApplyAfter();
+            baseline.ActiveImageDelta = delta;
+        }
+        else
+        {
+            ClearRigLiveDragBaseline(restore: false);
+            if (!delta.IsEmpty)
+            {
+                StatusText = layers.Count == 1 ? $"{action} image '{layers[0].Name}'" : $"{action} {layers.Count} images";
+                UndoStack.Execute(new EditBoneBindPoseCommand(StatusText, CurrentDocument, new(), delta));
+                RefreshDiagnosticsAndFlipbooks();
+            }
+        }
+        EvaluatePoseAtCurrentTime();
+        ViewportRedrawRequested?.Invoke();
     }
 
-    public void NudgeSelectedBone(float dx, float dy)
+    public void NudgeSelection(float dx, float dy)
     {
-        if (CurrentRigState == null || SelectedBone == null) return;
+        if (CurrentRigState == null) return;
+        if (SelectedBone == null)
+        {
+            MoveSelectedImages(Matrix3x2.CreateTranslation(dx, dy), "Move", commit: true);
+            return;
+        }
         int idx = SelectedBone.Index;
         var cur = IsRigMode ? BonePose.FromData(CurrentDocument!.Bones[idx]) : BonePose.FromState(CurrentRigState.Bones[idx]);
         HandleViewportBoneDragCommitted(idx, cur, cur with { X = cur.X + dx, Y = cur.Y + dy });
@@ -1096,15 +1122,38 @@ public sealed partial class MainViewModel
     // Numeric Transform Bar Synchronization
     // =========================================================================
 
+    /// <summary>What the number boxes show and edit: the selected bone, or the one picked image when no bone is.</summary>
+    private BonePose? NumericTarget()
+    {
+        if (CurrentRigState == null || CurrentDocument == null) return null;
+        if (SelectedBone is not { } bone)
+            return PicksImages && GetActiveTargetSlots() is [var layer] ? ImageCompensationHelper.ImagePose(CurrentRigState, layer.Index) : null;
+        if (bone.Index >= CurrentRigState.Bones.Length) return null;
+        return IsRigMode ? BonePose.FromData(CurrentDocument.Bones[bone.Index]) : BonePose.FromState(CurrentRigState.Bones[bone.Index]);
+    }
+
     private void SyncSelectedBoneInspector()
     {
         _suppressNumericSync = true;
         try
         {
-            if (CurrentRigState == null || CurrentDocument == null || SelectedBone == null || SelectedBone.Index >= CurrentRigState.Bones.Length)
+            var target = NumericTarget();
+            HasNumericTarget = target != null;
+            if (target is { } pose)
+            {
+                BoneX = Math.Round(pose.X, 2);
+                BoneY = Math.Round(pose.Y, 2);
+                BoneRotation = Math.Round(pose.Rotation, 2);
+                BoneScaleX = Math.Round(pose.ScaleX, 3);
+                BoneScaleY = Math.Round(pose.ScaleY, 3);
+                BoneShearX = Math.Round(pose.ShearX, 2);
+                BoneShearY = Math.Round(pose.ShearY, 2);
+            }
+
+            if (target == null || SelectedBone == null)
             {
                 HasSelectedBone = false;
-                SelectedBoneHeader = "No bone selected";
+                SelectedBoneHeader = target == null ? "No bone selected" : GetActiveTargetSlots()[0].Name;
                 SelectedBoneName = string.Empty;
                 OnPropertyChanged(nameof(CanRenameSelectedBone));
                 RotDotBrush = TransDotBrush = ScaleDotBrush = ShearDotBrush = DotGrey;
@@ -1112,20 +1161,12 @@ public sealed partial class MainViewModel
             }
 
             HasSelectedBone = true;
-            var bs = CurrentRigState.Bones[SelectedBone.Index];
+            var bs = CurrentRigState!.Bones[SelectedBone.Index];
             var bd = bs.Data;
             SelectedBoneHeader = $"{bd.Name}  (#{bd.Index})";
             SelectedBoneName = bd.Name;
             OnPropertyChanged(nameof(CanRenameSelectedBone));
 
-            var pose = IsRigMode ? BonePose.FromData(bd) : BonePose.FromState(bs);
-            BoneX = Math.Round(pose.X, 2);
-            BoneY = Math.Round(pose.Y, 2);
-            BoneRotation = Math.Round(pose.Rotation, 2);
-            BoneScaleX = Math.Round(pose.ScaleX, 3);
-            BoneScaleY = Math.Round(pose.ScaleY, 3);
-            BoneShearX = Math.Round(pose.ShearX, 2);
-            BoneShearY = Math.Round(pose.ShearY, 2);
             BoneLength = Math.Round(bd.Length, 1);
             SelectedBoneTransformModeIndex = (int)bd.TransformMode;
 
@@ -1158,12 +1199,25 @@ public sealed partial class MainViewModel
 
     private void CommitNumericBoneEdit()
     {
-        if (_suppressNumericSync || CurrentRigState == null || CurrentDocument == null || SelectedBone == null) return;
-        int idx = SelectedBone.Index;
-        var before = IsRigMode ? BonePose.FromData(CurrentDocument.Bones[idx]) : BonePose.FromState(CurrentRigState.Bones[idx]);
-        var after = new BonePose((float)BoneX, (float)BoneY, (float)BoneRotation, (float)BoneScaleX, (float)BoneScaleY, (float)BoneShearX, (float)BoneShearY);
-        if (before == after) return;
-        HandleViewportBoneDragCommitted(idx, before, after);
+        if (_suppressNumericSync) return;
+        // The boxes show rounded numbers, so a value nobody typed keeps its exact one.
+        static float Typed(double box, float exact, int digits) => box == Math.Round(exact, digits) ? exact : (float)box;
+        EditNumericTarget(p => new BonePose(
+            Typed(BoneX, p.X, 2), Typed(BoneY, p.Y, 2), Typed(BoneRotation, p.Rotation, 2),
+            Typed(BoneScaleX, p.ScaleX, 3), Typed(BoneScaleY, p.ScaleY, 3),
+            Typed(BoneShearX, p.ShearX, 2), Typed(BoneShearY, p.ShearY, 2)));
+    }
+
+    private void EditNumericTarget(Func<BonePose, BonePose> edit)
+    {
+        if (NumericTarget() is not { } before) return;
+        var after = edit(before);
+        if (after == before) return;
+        if (SelectedBone != null)
+            HandleViewportBoneDragCommitted(SelectedBone.Index, before, after);
+        else if (Matrix3x2.Invert(ImageCompensationHelper.PoseMatrix(before), out var back))
+            MoveSelectedImages(back * ImageCompensationHelper.PoseMatrix(after),
+                after.Rotation != before.Rotation ? "Rotate" : (after.X, after.Y) != (before.X, before.Y) ? "Move" : "Scale", commit: true);
     }
 
     partial void OnBoneXChanged(double value) => CommitNumericBoneEdit();
@@ -1258,6 +1312,7 @@ public sealed partial class MainViewModel
         SyncSelectedSlotInspector();
         SyncMeshAndWeightsInspector();
         SyncAtlasRegionForSelectedSlot();
+        if (SelectedBone == null) SyncSelectedBoneInspector();
         PushRenderOptions();
     }
 
@@ -1296,6 +1351,9 @@ public sealed partial class MainViewModel
                     SelectedSlotAttachments.Add(k);
             }
             SelectedSlotAttachmentName = string.IsNullOrEmpty(displayAtt) ? "(none)" : displayAtt;
+            var hidingAnim = IsRigMode ? _activeAnimation : null;
+            SlotAttachmentHint = OverrideHint(hidingAnim != null ? TimelineEditor.FindSlotAttachmentTimeline(hidingAnim, sd.Index)?.Times : null);
+            SlotAlphaHint = OverrideHint(hidingAnim != null ? TimelineEditor.FindSlotAlphaTimeline(hidingAnim, sd.Index)?.Times : null);
 
             if (animateLive)
             {
@@ -1314,6 +1372,11 @@ public sealed partial class MainViewModel
             _suppressSlotSync = false;
         }
     }
+
+    /// <summary>Unlike bone keys, image and opacity keys replace the setup value, so a Rig mode edit would seem to do nothing.</summary>
+    private string OverrideHint(float[]? times) => times is { Length: > 0 }
+        ? $"Animated from frame {times[0] * (CurrentDocument?.Header.Fps > 0 ? CurrentDocument.Header.Fps : 30f):0}: change it in Animate mode"
+        : string.Empty;
 
     partial void OnSelectedSlotBlendIndexChanged(int value) => CommitSlotBlendEdit();
     partial void OnSelectedSlotAlphaChanged(double value) => CommitSlotAlphaEdit();
@@ -1597,6 +1660,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasMultiSlotSelection));
         OnPropertyChanged(nameof(CanEditSingleSlotAttachment));
         OnPropertyChanged(nameof(LayerPropertiesTitle));
+        if (SelectedBone == null) SyncSelectedBoneInspector();
     }
 
     public void ToggleSlotVisibility(SlotRowViewModel clickedRow, bool altSolo)
@@ -2071,11 +2135,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    public bool CanAcceptSpinePngLayerDrop =>
-        HasLoadedRig &&
-        IsSpineEditorView &&
-        IsInspectorScene &&
-        IsSceneLayers;
+    public bool CanAcceptSpinePngLayerDrop => HasLoadedRig && IsSpineEditorView;
 
     public async Task<bool> ImportPngLayersAsync(IReadOnlyList<string> imagePaths)
     {
@@ -2104,6 +2164,8 @@ public sealed partial class MainViewModel
                 ? $"Added image layer '{cmd.Entries[0].Slot.Name}' ({cmd.Entries[0].Attachment.Width:0}×{cmd.Entries[0].Attachment.Height:0})."
                 : $"Added {cmd.Entries.Count} image layers to Scene.";
             AfterDocumentMutated(msg);
+            SelectedInspectorTabIndex = 0; // show the new layer, whatever was open
+            SelectedOutlinerTabIndex = 0;
 
             var last = cmd.Entries[^1];
             var addedSlotRow = FindSlotRow(last.Slot.Index);

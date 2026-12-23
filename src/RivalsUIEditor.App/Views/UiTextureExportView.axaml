@@ -148,7 +148,7 @@
                                     Foreground="White" PlanetBrush="#CCFFFFFF" TrackBrush="#44FFFFFF"
                                     IsActive="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
                   <PathIcon Classes="sm" Data="{StaticResource Icon.Export}" IsVisible="{Binding !IsBusy}" />
-                  <TextBlock Text="Export Mod (.uasset / .uexp)" FontSize="12.5" FontWeight="SemiBold" />
+                  <TextBlock Text="Export UAssets" FontSize="12.5" FontWeight="SemiBold" />
                 </StackPanel>
               </Button>
               <Button Grid.Column="2"

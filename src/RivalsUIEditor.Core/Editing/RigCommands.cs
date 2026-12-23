@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
 
@@ -101,6 +102,7 @@ public sealed class ImageCompensationDelta
     public List<(RegionAttachment Attachment, RegionAttachmentTransform Before, RegionAttachmentTransform After)> Regions { get; } = new();
     public List<(PointAttachment Attachment, PointAttachmentTransform Before, PointAttachmentTransform After)> Points { get; } = new();
     public List<(VertexData VertexData, float[] Before, float[] After)> Vertices { get; } = new();
+    public List<(DeformTimeline Track, float[][] Before, float[][] After)> Deforms { get; } = new();
 
     public bool IsEmpty => Regions.Count == 0 && Points.Count == 0 && Vertices.Count == 0;
     public int TotalCount => Regions.Count + Points.Count + Vertices.Count;
@@ -113,6 +115,8 @@ public sealed class ImageCompensationDelta
             after.ApplyTo(p);
         foreach (var (vd, _, after) in Vertices)
             vd.Vertices = (float[])after.Clone();
+        foreach (var (track, _, after) in Deforms)
+            track.FrameVertices = after;
     }
 
     public void ApplyBefore()
@@ -123,13 +127,16 @@ public sealed class ImageCompensationDelta
             before.ApplyTo(p);
         foreach (var (vd, before, _) in Vertices)
             vd.Vertices = (float[])before.Clone();
+        foreach (var (track, before, _) in Deforms)
+            track.FrameVertices = before;
     }
 
     internal bool MatchesTargets(ImageCompensationDelta other)
     {
         if (Regions.Count != other.Regions.Count ||
             Points.Count != other.Points.Count ||
-            Vertices.Count != other.Vertices.Count)
+            Vertices.Count != other.Vertices.Count ||
+            !Deforms.Select(d => d.Track).SequenceEqual(other.Deforms.Select(d => d.Track)))
             return false;
 
         for (int i = 0; i < Regions.Count; i++)
@@ -152,6 +159,8 @@ public sealed class ImageCompensationDelta
             Points[i] = (Points[i].Attachment, Points[i].Before, other.Points[i].After);
         for (int i = 0; i < Vertices.Count; i++)
             Vertices[i] = (Vertices[i].VertexData, Vertices[i].Before, other.Vertices[i].After);
+        for (int i = 0; i < Deforms.Count; i++)
+            Deforms[i] = (Deforms[i].Track, Deforms[i].Before, other.Deforms[i].After);
     }
 }
 
@@ -818,10 +827,103 @@ public static class ImageCompensationHelper
         return ComputeImageCompensation(doc, beforeRig, afterRig);
     }
 
+    /// <summary>The images among these layers that can be moved on their own.</summary>
+    public static HashSet<RigAttachment> MovableImages(RigState rig, IEnumerable<int> slots) => slots
+        .Where(i => i >= 0 && i < rig.Slots.Length)
+        .Select(i => rig.Slots[i].Attachment)
+        .Where(a => a is RegionAttachment or MeshAttachment or ClippingAttachment)
+        .ToHashSet()!;
+
+    /// <summary>Moves, turns or scales the images of these layers in world space and leaves every bone where it is.</summary>
+    public static ImageCompensationDelta MoveImages(RigState rig, IEnumerable<int> slots, Matrix3x2 move)
+    {
+        if (MathF.Abs(move.GetDeterminant()) < 1e-4f || !Matrix3x2.Invert(move, out var back)) return ImageCompensationDelta.Empty; // squashed flat, could never be scaled back
+        // Moving an image over a still bone is the same as holding it still while its bones move the opposite way.
+        var opposite = new RigState(rig.Document);
+        for (int i = 0; i < rig.Bones.Length; i++)
+        {
+            var (from, to) = (rig.Bones[i], opposite.Bones[i]);
+            var x = Vector2.TransformNormal(new Vector2(from.A, from.C), back);
+            var y = Vector2.TransformNormal(new Vector2(from.B, from.D), back);
+            var origin = Vector2.Transform(new Vector2(from.WorldX, from.WorldY), back);
+            (to.A, to.C, to.B, to.D, to.WorldX, to.WorldY) = (x.X, x.Y, y.X, y.Y, origin.X, origin.Y);
+        }
+        return ComputeImageCompensation(rig.Document, rig, opposite, MovableImages(rig, slots));
+    }
+
+    /// <summary>The world matrix of a pose (its shear is ignored).</summary>
+    public static Matrix3x2 PoseMatrix(BonePose pose) => Matrix3x2.CreateScale(pose.ScaleX, pose.ScaleY) *
+        Matrix3x2.CreateRotation(pose.Rotation * DegToRad) * Matrix3x2.CreateTranslation(pose.X, pose.Y);
+
+    /// <summary>
+    /// Where the centre of this layer's image sits in the world, how far it is turned and how much it is scaled.
+    /// A mesh stores none of that, so it is fitted from how the picture lies on its points.
+    /// </summary>
+    public static BonePose? ImagePose(RigState rig, int slotIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= rig.Slots.Length) return null;
+        var slot = rig.Slots[slotIndex];
+        Vector2 center, x, y; // x and y: how one image pixel to the right and one up look in the world
+        if (slot.Attachment is RegionAttachment region)
+        {
+            var b = slot.Bone;
+            var bone = new Matrix3x2(b.A, b.C, b.B, b.D, b.WorldX, b.WorldY);
+            var (sin, cos) = MathF.SinCos(region.Rotation * DegToRad);
+            center = Vector2.Transform(new Vector2(region.X, region.Y), bone);
+            x = Vector2.TransformNormal(new Vector2(cos, sin) * region.ScaleX, bone);
+            y = Vector2.TransformNormal(new Vector2(-sin, cos) * region.ScaleY, bone);
+        }
+        else if (slot.Attachment is MeshAttachment mesh)
+        {
+            var world = MeshEditor.ComputeWorldVertices(rig, slot, mesh);
+            int n = Math.Min(world.Length, mesh.RegionUVs.Length) / 2;
+            if (n < 3) return null;
+            var size = new Vector2(
+                mesh.Width > 0 ? mesh.Width : mesh.Region?.OriginalWidth is > 0 and var w ? w : 1f,
+                mesh.Height > 0 ? mesh.Height : mesh.Region?.OriginalHeight is > 0 and var h ? h : 1f);
+            Vector2 Pixel(int i) => new Vector2(mesh.RegionUVs[i * 2] - 0.5f, 0.5f - mesh.RegionUVs[i * 2 + 1]) * size;
+            Vector2 World(int i) => new(world[i * 2], world[i * 2 + 1]);
+            Vector2 midPixel = default, midWorld = default;
+            for (int i = 0; i < n; i++) (midPixel, midWorld) = (midPixel + Pixel(i) / n, midWorld + World(i) / n);
+
+            float xx = 0, xy = 0, yy = 0; // least squares fit
+            Vector2 px = default, py = default;
+            for (int i = 0; i < n; i++)
+            {
+                var (p, q) = (Pixel(i) - midPixel, World(i) - midWorld);
+                (xx, xy, yy, px, py) = (xx + p.X * p.X, xy + p.X * p.Y, yy + p.Y * p.Y, px + p.X * q, py + p.Y * q);
+            }
+            float det = xx * yy - xy * xy;
+            if (!(det > 1e-6f * xx * yy)) return null; // every point on one line
+            x = (px * yy - py * xy) / det;
+            y = (py * xx - px * xy) / det;
+            center = midWorld - midPixel.X * x - midPixel.Y * y;
+        }
+        else return null;
+
+        float scaleX = x.Length();
+        if (scaleX < 1e-6f) return null;
+        float scaleY = (x.X * y.Y - x.Y * y.X) / scaleX;
+        float angle = MathF.Atan2(x.Y, x.X) * RadToDeg;
+        if (scaleY < 0 && MathF.Abs(angle) > 90f) // mirrored left to right, not upside down and turned around
+            (scaleX, scaleY, angle) = (-scaleX, -scaleY, angle - MathF.CopySign(180f, angle));
+        return new BonePose(center.X, center.Y, angle, scaleX, scaleY, 0f, 0f);
+    }
+
+    private static List<int> WeightedPairBones(VertexData vd)
+    {
+        var result = new List<int>();
+        for (int w = 0, v = 0; w < vd.WorldVerticesLength && v < vd.Bones!.Length; w += 2)
+            for (int n = vd.Bones[v++]; n > 0 && v < vd.Bones.Length; n--)
+                result.Add(vd.Bones[v++]);
+        return result;
+    }
+
     public static ImageCompensationDelta ComputeImageCompensation(
         RigDocument doc,
         RigState beforeRig,
-        RigState afterRig)
+        RigState afterRig,
+        IReadOnlySet<RigAttachment>? only = null)
     {
         var changedBones = new HashSet<int>();
         int boneCount = Math.Min(doc.Bones.Count, Math.Min(beforeRig.Bones.Length, afterRig.Bones.Length));
@@ -851,6 +953,7 @@ public static class ImageCompensationHelper
         var seenRegions = new HashSet<RegionAttachment>(ReferenceEqualityComparer.Instance);
         var seenPoints = new HashSet<PointAttachment>(ReferenceEqualityComparer.Instance);
         var seenVertexData = new HashSet<VertexData>(ReferenceEqualityComparer.Instance);
+        var deformTracks = doc.Animations.SelectMany(a => a.Timelines).OfType<DeformTimeline>().ToLookup(t => t.Attachment?.VertexData);
 
         foreach (var skin in doc.Skins)
         {
@@ -861,6 +964,7 @@ public static class ImageCompensationHelper
 
                 foreach (var att in slotMap.Values)
                 {
+                    if (only != null && !only.Contains(att)) continue;
                     if (att is RegionAttachment reg)
                     {
                         if (!changedBones.Contains(slotBoneIdx) || !seenRegions.Add(reg))
@@ -892,67 +996,29 @@ public static class ImageCompensationHelper
                         if (vd.Vertices.Length == 0 || !seenVertexData.Add(vd))
                             continue;
 
-                        if (!vd.IsWeighted)
+                        // The bone behind each stored x,y pair: the layer's own, or one per weight.
+                        var pairBones = vd.Bones == null ? Enumerable.Repeat(slotBoneIdx, vd.WorldVerticesLength / 2).ToList() : WeightedPairBones(vd);
+                        if (!pairBones.Any(changedBones.Contains)) continue;
+
+                        float[] Carry(float[] pairs, int stride, bool offsets)
                         {
-                            if (!changedBones.Contains(slotBoneIdx))
-                                continue;
-
-                            var ob = beforeRig.Bones[slotBoneIdx];
-                            var nb = afterRig.Bones[slotBoneIdx];
-                            var beforeVerts = (float[])vd.Vertices.Clone();
-                            var afterVerts = (float[])vd.Vertices.Clone();
-                            int len = Math.Min(afterVerts.Length, vd.WorldVerticesLength);
-                            for (int i = 0; i + 1 < len; i += 2)
+                            var moved = (float[])pairs.Clone();
+                            for (int p = 0, i = 0; p < pairBones.Count && i + 1 < pairs.Length; p++, i += stride)
                             {
-                                ob.LocalToWorld(beforeVerts[i], beforeVerts[i + 1], out float wx, out float wy);
-                                nb.WorldToLocal(wx, wy, out float nlx, out float nly);
-                                afterVerts[i] = nlx;
-                                afterVerts[i + 1] = nly;
+                                if (!changedBones.Contains(pairBones[p])) continue;
+                                var ob = beforeRig.Bones[pairBones[p]];
+                                var nb = afterRig.Bones[pairBones[p]];
+                                ob.LocalToWorld(pairs[i], pairs[i + 1], out float wx, out float wy);
+                                if (offsets) (wx, wy) = (wx - ob.WorldX + nb.WorldX, wy - ob.WorldY + nb.WorldY); // a direction turns with the bone but has no position
+                                nb.WorldToLocal(wx, wy, out moved[i], out moved[i + 1]);
                             }
-                            delta.Vertices.Add((vd, beforeVerts, afterVerts));
+                            return moved;
                         }
-                        else if (vd.Bones != null)
-                        {
-                            var bones = vd.Bones;
-                            var verts = vd.Vertices;
-                            bool touchesChanged = false;
-                            int v = 0;
-                            for (int w = 0; w < vd.WorldVerticesLength && v < bones.Length; w += 2)
-                            {
-                                int nn = bones[v++];
-                                for (int k = 0; k < nn && v < bones.Length; k++)
-                                {
-                                    if (changedBones.Contains(bones[v++]))
-                                        touchesChanged = true;
-                                }
-                            }
 
-                            if (!touchesChanged) continue;
-
-                            var beforeVerts = (float[])verts.Clone();
-                            var afterVerts = (float[])verts.Clone();
-                            v = 0;
-                            int bi = 0;
-                            for (int w = 0; w < vd.WorldVerticesLength && v < bones.Length; w += 2)
-                            {
-                                int nn = bones[v++];
-                                for (int k = 0; k < nn && v < bones.Length && bi + 2 < afterVerts.Length; k++)
-                                {
-                                    int bIdx = bones[v++];
-                                    if (changedBones.Contains(bIdx))
-                                    {
-                                        var ob = beforeRig.Bones[bIdx];
-                                        var nb = afterRig.Bones[bIdx];
-                                        ob.LocalToWorld(beforeVerts[bi], beforeVerts[bi + 1], out float wx, out float wy);
-                                        nb.WorldToLocal(wx, wy, out float nlx, out float nly);
-                                        afterVerts[bi] = nlx;
-                                        afterVerts[bi + 1] = nly;
-                                    }
-                                    bi += 3;
-                                }
-                            }
-                            delta.Vertices.Add((vd, beforeVerts, afterVerts));
-                        }
+                        delta.Vertices.Add((vd, (float[])vd.Vertices.Clone(), Carry(vd.Vertices, vd.Bones == null ? 2 : 3, offsets: false)));
+                        // Deform keys hold whole positions on an unweighted mesh and offsets on a weighted one.
+                        foreach (var track in deformTracks[vd])
+                            delta.Deforms.Add((track, track.FrameVertices, track.FrameVertices.Select(f => Carry(f, 2, offsets: vd.Bones != null)).ToArray()));
                     }
                 }
             }

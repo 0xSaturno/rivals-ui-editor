@@ -17,7 +17,6 @@ public sealed class EditorSettings
     public bool AutoFetchRemoteUsmap { get; set; } = true;
     public string ThemeAccent { get; set; } = "Sky";
     public string ThemeCustomAccentHex { get; set; } = string.Empty;
-    public bool ShowViewportHud { get; set; } = false;
     public bool WidgetPreviewEnabled { get; set; } = false;
     public string WidgetLevel { get; set; } = "68";
     public string WidgetPlayerName { get; set; } = "Player";

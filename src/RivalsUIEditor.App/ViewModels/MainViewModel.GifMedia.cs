@@ -239,6 +239,7 @@ public sealed partial class MainViewModel
             SelectedMediaClipRow = MediaClipsList.FirstOrDefault(r => ReferenceEquals(r.Clip, clip));
             SelectedInspectorTabIndex = 2; // Media tab
             SelectedMediaSubTabIndex = 0;  // GIF Clips sub-view
+            IsRigMode = false; // the clip only shows, and has a track, in Animate mode
             ShowTimelineDock = true;
             ShowToast("GIF IMPORTED", $"{source.FileName} ({source.Frames.Count}f @ {source.NativeFps:F0}fps)", ToastKind.Success, 2600);
             return true;

@@ -354,6 +354,27 @@ public sealed partial class BoneRowViewModel : ObservableObject
     }
 }
 
+/// <summary>One bone in the weights list: its pie color and its share of the picked vertex.</summary>
+public sealed partial class WeightBoneRowViewModel : ObservableObject
+{
+    public int Index { get; init; }
+    public string Label { get; init; } = string.Empty;
+    public Action<WeightBoneRowViewModel, double>? Edited { get; init; }
+    [ObservableProperty] private IBrush? _swatch;
+    [ObservableProperty] private bool _hasVertex;
+    [ObservableProperty] private bool _canEdit;
+
+    private double _percent;
+    /// <summary>Set only by the user's edit; the app shows a value with <see cref="Show"/>.</summary>
+    public double Percent { get => _percent; set { if (value != _percent) Edited?.Invoke(this, value); } }
+
+    public void Show(double percent)
+    {
+        _percent = percent;
+        OnPropertyChanged(nameof(Percent));
+    }
+}
+
 public sealed class ConstraintRowViewModel
 {
     public int Order { get; init; }
@@ -371,7 +392,6 @@ public sealed class AtlasPageRowViewModel : ObservableObject
     public string HeaderName => Page.Name;
     public string TextureObjectName => string.IsNullOrEmpty(Page.TextureObjectName) ? Page.Name : Page.TextureObjectName;
     public string TexturePackagePath => Page.TexturePackagePath;
-    public string PixelFormat => string.IsNullOrEmpty(Page.PixelFormat) ? "Unknown" : Page.PixelFormat;
     public string PhysicalSizeText => Page.PhysicalWidth > 0 ? $"{Page.PhysicalWidth} × {Page.PhysicalHeight}" : "Not decoded";
     public string DeclaredSizeText => $"{Page.DeclaredWidth} × {Page.DeclaredHeight}";
     public string ScaleInfoText => !Page.IsDownscaled
@@ -389,7 +409,6 @@ public sealed class AtlasPageRowViewModel : ObservableObject
     public void NotifyTextureChanged()
     {
         _textureRevision++;
-        OnPropertyChanged(nameof(PixelFormat));
         OnPropertyChanged(nameof(PhysicalSizeText));
         OnPropertyChanged(nameof(ScaleInfoText));
         OnPropertyChanged(nameof(ErrorText));
@@ -727,7 +746,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel()
     {
         Settings = EditorSettings.LoadOrAutoDetect();
-        _showHudStats = Settings.ShowViewportHud;
         SkinNames.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMultipleSkins));
         UiTextures = new UiTextureWorkspaceViewModel(
             () => _activeSource as GamePaksSource,
@@ -795,11 +813,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnShowHudStatsChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowViewportHudOverlay));
-        if (Settings.ShowViewportHud != value)
-        {
-            Settings.ShowViewportHud = value;
-            Settings.Save();
-        }
     }
 
     partial void OnHasLoadedRigChanged(bool value)
@@ -1678,6 +1691,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         PushRenderOptions();
         SyncSelectedBoneInspector();
+        RefreshVertexWeights();
         TimelineContextRefreshRequested?.Invoke();
     }
 
@@ -1720,6 +1734,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void TogglePlayPause()
     {
         if (_activeAnimation == null) return;
+        if (IsRigMode) IsRigMode = false; // Rig mode shows the still setup pose
         IsPlaying = !IsPlaying;
     }
 

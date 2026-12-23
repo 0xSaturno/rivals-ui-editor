@@ -14,7 +14,8 @@ public sealed record MeshSnapshot(
     float[] RegionUVs,
     ushort[] Triangles,
     int HullLength,
-    ushort[]? Edges);
+    ushort[]? Edges,
+    (DeformTimeline Track, float[][] Frames)[] DeformKeys);
 
 /// <summary>
 /// Undoable command for any MeshAttachment geometry, UV, triangulation, or weight mutation.
@@ -74,14 +75,17 @@ public sealed class ConvertRegionToMeshCommand : IEditorCommand
 /// </summary>
 public static class MeshEditor
 {
-    public static MeshSnapshot TakeSnapshot(MeshAttachment mesh) => new(
+    public static MeshSnapshot TakeSnapshot(MeshAttachment mesh, RigDocument doc) => new(
         mesh.VertexData.WorldVerticesLength,
         mesh.VertexData.Bones != null ? (int[])mesh.VertexData.Bones.Clone() : null,
         (float[])mesh.VertexData.Vertices.Clone(),
         (float[])mesh.RegionUVs.Clone(),
         (ushort[])mesh.Triangles.Clone(),
         mesh.HullLength,
-        mesh.Edges != null ? (ushort[])mesh.Edges.Clone() : null);
+        mesh.Edges != null ? (ushort[])mesh.Edges.Clone() : null,
+        doc.Animations.SelectMany(a => a.Timelines).OfType<DeformTimeline>()
+            .Where(t => t.Attachment?.VertexData == mesh.VertexData)
+            .Select(t => (t, t.FrameVertices.ToArray())).ToArray());
 
     public static void RestoreSnapshot(MeshAttachment mesh, MeshSnapshot snap, AtlasDocument? atlas)
     {
@@ -92,6 +96,7 @@ public static class MeshEditor
         mesh.Triangles = (ushort[])snap.Triangles.Clone();
         mesh.HullLength = snap.HullLength;
         mesh.Edges = snap.Edges != null ? (ushort[])snap.Edges.Clone() : null;
+        foreach (var (track, frames) in snap.DeformKeys) track.FrameVertices = frames.ToArray();
         RebindMeshRegion(mesh, atlas);
     }
 

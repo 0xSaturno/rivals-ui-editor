@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Avalonia.Threading;
 using RivalsUIEditor.Core.Editing;
 using RivalsUIEditor.Core.Models;
 using SkiaSharp;
@@ -146,6 +147,11 @@ public sealed partial class TimelinePanelControl : Control
     public BoneTimeline? SelectedTimeline => _selectedTimeline;
     public int SelectedFrameIndex => _selectedFrameIndex;
     public int SelectedKeyCount => _selectedKeys.Count;
+
+    /// <summary>A key that can have an easing curve is selected.</summary>
+    public static readonly StyledProperty<bool> HasEasedKeySelectedProperty =
+        AvaloniaProperty.Register<TimelinePanelControl, bool>(nameof(HasEasedKeySelected));
+    public bool HasEasedKeySelected { get => GetValue(HasEasedKeySelectedProperty); private set => SetValue(HasEasedKeySelectedProperty, value); }
     public bool HasCopiedKeys => !_keyClipboard.IsEmpty;
     public GifMediaClip? SelectedMediaClip => _selectedMediaClip;
 
@@ -675,11 +681,7 @@ public sealed partial class TimelinePanelControl : Control
     private List<TimelineKeyRef> GetEffectiveSelectedKeys()
     {
         PruneInvalidSelectedKeys();
-        if (_selectedKeys.Count > 0)
-            return _selectedKeys.ToList();
-        if (_selectedTimeline != null && _selectedFrameIndex >= 0 && _selectedFrameIndex < _selectedTimeline.Times.Length)
-            return new List<TimelineKeyRef> { new(_selectedTimeline, _selectedFrameIndex) };
-        return new List<TimelineKeyRef>();
+        return _selectedKeys.ToList();
     }
 
     private void PruneInvalidSelectedKeys()
@@ -1495,6 +1497,13 @@ public sealed partial class TimelinePanelControl : Control
         }
     }
 
+    private void PickGraphKey(BoneTimeline tl, int frame, int channel)
+    {
+        (_selectedFrameIndex, _selectedChannel) = (frame, channel);
+        _selectedKeys.Clear();
+        _selectedKeys.Add(new TimelineKeyRef(tl, frame));
+    }
+
     private void HandleGraphPointerDown(Point pos, PointerPressedEventArgs e)
     {
         // Left gutter in Curve Graph always lists all visible BoneTimeline channels directly
@@ -1534,8 +1543,7 @@ public sealed partial class TimelinePanelControl : Control
                 float hx1 = TimeToX(h.Cx1), hy1 = ValueToY(h.Cy1);
                 if (float.Hypot(px - hx1, py - hy1) <= 9f)
                 {
-                    _selectedFrameIndex = seg;
-                    _selectedChannel = c;
+                    PickGraphKey(tl, seg, c);
                     _dragKind = DragKind.GraphHandle1;
                     _dragStartSnapshot = TimelineEditor.Snapshot(tl);
                     _dragWasTimelinePresent = true;
@@ -1548,8 +1556,7 @@ public sealed partial class TimelinePanelControl : Control
                 float hx2 = TimeToX(h.Cx2), hy2 = ValueToY(h.Cy2);
                 if (float.Hypot(px - hx2, py - hy2) <= 9f)
                 {
-                    _selectedFrameIndex = seg;
-                    _selectedChannel = c;
+                    PickGraphKey(tl, seg, c);
                     _dragKind = DragKind.GraphHandle2;
                     _dragStartSnapshot = TimelineEditor.Snapshot(tl);
                     _dragWasTimelinePresent = true;
@@ -1577,10 +1584,7 @@ public sealed partial class TimelinePanelControl : Control
 
         if (bestF >= 0)
         {
-            _selectedFrameIndex = bestF;
-            _selectedChannel = bestC;
-            _selectedKeys.Clear();
-            _selectedKeys.Add(new TimelineKeyRef(tl, bestF));
+            PickGraphKey(tl, bestF, bestC);
             KeySelectionChanged?.Invoke(tl, bestF);
             _dragKind = DragKind.GraphKey;
             _dragStartSnapshot = TimelineEditor.Snapshot(tl);
@@ -2090,6 +2094,10 @@ public sealed partial class TimelinePanelControl : Control
         base.Render(context);
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
 
+        // Every selection change repaints, and other controls may not change while painting.
+        bool eased = _selectedKeys.Any(k => k.Timeline is BoneTimeline or SlotColorTimeline);
+        if (eased != HasEasedKeySelected) Dispatcher.UIThread.Post(() => HasEasedKeySelected = eased);
+
         context.Custom(new TimelineDrawOp(
             new Rect(0, 0, Bounds.Width, Bounds.Height),
             this));
@@ -2470,14 +2478,7 @@ public sealed partial class TimelinePanelControl : Control
         /// <summary>Returns 0=unselected, 1=partially selected (group summary), 2=fully selected.</summary>
         private int GetDiamondSelectionState(TrackRow row, int diamondIdx)
         {
-            if (_owner._selectedKeys.Count == 0)
-            {
-                if (row.Kind == RowKind.BoneChannel &&
-                    ReferenceEquals(row.Timeline, _owner._selectedTimeline) &&
-                    diamondIdx == _owner._selectedFrameIndex)
-                    return 2;
-                return 0;
-            }
+            if (_owner._selectedKeys.Count == 0) return 0;
 
             if ((row.Kind == RowKind.BoneChannel || row.Kind == RowKind.OtherChannel) &&
                 row.Timeline is BoneTimeline or SlotAttachmentTimeline or SlotColorTimeline)
@@ -2745,8 +2746,7 @@ public sealed partial class TimelinePanelControl : Control
                     {
                         float kx = _owner.TimeToX(tl.Times[f]);
                         float ky = _owner.ValueToY(tl.Values[f * ch + c]);
-                        bool sel = (f == _owner._selectedFrameIndex && c == _owner._selectedChannel) ||
-                                   _owner._selectedKeys.Contains(new TimelineKeyRef(tl, f));
+                        bool sel = _owner._selectedKeys.Contains(new TimelineKeyRef(tl, f));
                         DrawDiamond(canvas, kx, ky, sel ? 6f : 4.5f, sel ? new SKColor(253, 224, 71) : col, sel);
                     }
                 }

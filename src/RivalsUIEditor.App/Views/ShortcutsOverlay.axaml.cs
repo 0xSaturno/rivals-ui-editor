@@ -37,8 +37,8 @@ public partial class ShortcutsOverlay : UserControl
                 new("Paint weights", "G"),
                 new("Create bone", "N"),
                 new("Auto-IK on / off", "I"),
-                new("Nudge bone 10 px (Move tool)", "Arrows"),
-                new("Nudge bone 1 px (Move tool)", "Shift+Arrows"),
+                new("Nudge bone or image 10 px (Move tool)", "Arrows"),
+                new("Nudge bone or image 1 px (Move tool)", "Shift+Arrows"),
                 new("Reset bone to setup pose", "Ctrl+Shift+J"))
         };
 
@@ -58,7 +58,8 @@ public partial class ShortcutsOverlay : UserControl
             new("View",
                 new("Zoom to fit", "Ctrl+Shift+F"),
                 new("Zoom to 100%", "Ctrl+F"),
-                new("Stats HUD", "F3")),
+                new("Hide or show the layer under the mouse", "H"),
+                new("FPS and Triangle Counts", "F3")),
             new("Mouse",
                 new("Pan viewport or timeline", "Right-drag", "Middle-drag"),
                 new("Zoom viewport", "Wheel"),

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -146,6 +147,7 @@ public sealed class NameplateViewportControl : Control
     private float _dragAxisY_WX, _dragAxisY_WY;
 
     // Multi-layer median-anchor gizmo drag state
+    private BoneState? _imageDrag; // stand-in bone while an image is dragged on its own
     private bool _isDraggingMultiLayers;
     private System.Collections.Generic.List<MultiBoneDragTarget>? _multiDragTargets;
     private System.Collections.Generic.Dictionary<int, BonePose>? _multiDragStartPoses;
@@ -180,6 +182,10 @@ public sealed class NameplateViewportControl : Control
     private WeightBrushMode _weightBrushMode = WeightBrushMode.Add;
     private float _weightBrushRadiusPx = 46f;
     private float _weightBrushStrength = 0.25f;
+    private SlotData? _weightVertexSlot;
+    private int _weightVertex = -1; // vertex whose weights are shown: last hovered, or clicked in Direct mode
+    private double? _weightDragY; // where the held vertex was pressed, in Direct mode
+    private bool _weightDragMoved;
     private Point _lastHoverPointer;
     private bool _isCreatingBone;
     private float _createStartWx, _createStartWy, _createCurWx, _createCurWy;
@@ -219,6 +225,8 @@ public sealed class NameplateViewportControl : Control
     public event Action<RenderMetrics, float, double>? FrameRendered;
     public event Action<int>? BonePicked;
     public event Action<int>? SlotPicked;
+    /// <summary>World-space move of the picked images since the drag began, what to call it, and whether the drag ended.</summary>
+    public event Action<Matrix3x2, string, bool>? ImagesDragged;
     public event Action<int>? SlotTogglePicked;
     public event Action<float>? CompareSplitRatioChanged;
     public event Action<int, BonePose>? BoneDragUpdated;
@@ -228,6 +236,9 @@ public sealed class NameplateViewportControl : Control
     public event Action<int, System.Collections.Generic.IReadOnlyDictionary<int, BonePose>>? ChainPoseUpdated;
     public event Action<int, System.Collections.Generic.IReadOnlyDictionary<int, BonePose>, System.Collections.Generic.IReadOnlyDictionary<int, BonePose>>? ChainPoseCommitted;
     public event Action<MeshAttachment, MeshSnapshot, MeshSnapshot, string>? MeshEditCommitted;
+    public event Action<int>? WeightVertexPicked;
+    public event Action<double>? WeightVertexDragged;
+    public event Action? WeightVertexDragEnded;
     public event Action<int, MeshAttachment, float[]>? DeformKeyCommitted;
     public event Action<int, float, float, float, float>? CreateBoneCommitted;
     public event Action<NameplateWidgetTextField, Rect, float>? WidgetTextFieldClicked;
@@ -242,6 +253,7 @@ public sealed class NameplateViewportControl : Control
     public void SetRigState(RigState? state, bool zoomToFit = true)
     {
         _rigState = state;
+        _imageDrag = null;
         _isDraggingGizmo = false;
         _isDraggingMultiLayers = false;
         _multiDragTargets = null;
@@ -438,6 +450,17 @@ public sealed class NameplateViewportControl : Control
         InvalidateVisual();
     }
 
+    /// <summary>Layer under the mouse, here in Rig mode or in the layer list; -1 for none.</summary>
+    public int HoveredSlotIndex => _hoveredSlotIndex;
+
+    /// <summary>Highlights the front-most image under the mouse, so stacked images can be told apart.</summary>
+    public void UpdateHoveredSlot()
+    {
+        if (!IsPointerOver) return; // the layer list may own the highlight
+        bool picksLayers = _activeTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear;
+        SetHoveredSlot(_editorMode == EditorMode.Rig && picksLayers ? HitTestVisibleSlot(_lastHoverPointer, meshOnly: false) : -1);
+    }
+
     public void SetHoveredSlot(int slotIndex)
     {
         if (_hoveredSlotIndex == slotIndex) return;
@@ -458,6 +481,7 @@ public sealed class NameplateViewportControl : Control
         _editorMode = mode;
         _activeTool = tool;
         _transformSpace = space;
+        UpdateHoveredSlot();
         InvalidateVisual();
     }
 
@@ -606,9 +630,12 @@ public sealed class NameplateViewportControl : Control
         return (wx, wy);
     }
 
+    /// <summary>An image is always scaled along its own sides, because it cannot be skewed.</summary>
+    private TransformSpace GizmoSpace => _activeTool == ViewportTool.Scale && _options.SelectedBoneIndex < 0 ? TransformSpace.Local : _transformSpace;
+
     private void GetGizmoAxesWorld(BoneState bone, out float axX, out float axY, out float ayX, out float ayY)
     {
-        switch (_transformSpace)
+        switch (GizmoSpace)
         {
             case TransformSpace.World:
                 axX = 1f; axY = 0f;
@@ -664,13 +691,42 @@ public sealed class NameplateViewportControl : Control
         return MultiLayerTransformHelper.TryComputeMedianAnchorWorld(_rigState, _selectedSlotIndices, out medianWx, out medianWy);
     }
 
+    /// <summary>Rig mode with images picked and no bone: a stand-in bone at their centre, so the gizmo moves the images alone.</summary>
+    private BoneState? ImageHandle()
+    {
+        if (_imageDrag != null) return _imageDrag;
+        if (_rigState == null || IsReadOnlyPreview || _editorMode != EditorMode.Rig || _options.SelectedBoneIndex >= 0 ||
+            _activeTool is not (ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale) ||
+            ImageCompensationHelper.MovableImages(_rigState, _selectedSlotIndices).Count == 0 ||
+            !MultiLayerTransformHelper.TryComputeMedianAnchorWorld(_rigState, _selectedSlotIndices, out float x, out float y)) return null;
+
+        var slot = _selectedSlotIndices.Length == 1 ? _rigState.Slots[_selectedSlotIndices[0]] : null;
+        var bone = slot?.Attachment is MeshAttachment { VertexData.IsWeighted: true } ? null : slot?.Bone; // a weighted mesh does not follow its layer's bone
+        float angle = bone?.LocalToWorldRotation((slot!.Attachment as RegionAttachment)?.Rotation ?? 0f) ?? 0f;
+        var handle = new BoneState(new BoneData { X = x, Y = y, Rotation = angle }) { Parent = bone };
+        PlaceHandle(handle, ImageCompensationHelper.PoseMatrix(BonePose.FromData(handle.Data)));
+        return handle;
+    }
+
+    private static void PlaceHandle(BoneState handle, Matrix3x2 m) =>
+        (handle.A, handle.C, handle.B, handle.D, handle.WorldX, handle.WorldY) = (m.M11, m.M12, m.M21, m.M22, m.M31, m.M32);
+
+    private void DragImages(Point pos, bool fineSnap, bool ended)
+    {
+        Matrix3x2.Invert(ImageCompensationHelper.PoseMatrix(_dragStartPose), out var back);
+        var now = ImageCompensationHelper.PoseMatrix(ComputeDraggedPose(pos, fineSnap));
+        PlaceHandle(_imageDrag!, now); // the gizmo follows the image
+        ImagesDragged?.Invoke(back * now, _activeTool == ViewportTool.Translate ? "Move" : _activeTool.ToString(), ended);
+    }
+
     private GizmoHandle HitTestGizmo(Point pointer)
     {
         if (_rigState == null || _activeTool == ViewportTool.Select) return GizmoHandle.None;
 
         SKPoint origin;
         float axX, axY, ayX, ayY;
-        if (TryGetActiveMultiLayerAnchor(out _, out float medianWx, out float medianWy))
+        var image = ImageHandle();
+        if (image == null && TryGetActiveMultiLayerAnchor(out _, out float medianWx, out float medianWy))
         {
             origin = WorldToScreen(medianWx, medianWy);
             axX = 1f; axY = 0f;
@@ -679,9 +735,9 @@ public sealed class NameplateViewportControl : Control
         else
         {
             int sel = _options.SelectedBoneIndex;
-            if (sel < 0 || sel >= _rigState.Bones.Length) return GizmoHandle.None;
+            if (image == null && (sel < 0 || sel >= _rigState.Bones.Length)) return GizmoHandle.None;
 
-            var bone = _rigState.Bones[sel];
+            var bone = image ?? _rigState.Bones[sel];
             origin = WorldToScreen(bone.WorldX, bone.WorldY);
             GetGizmoAxesWorld(bone, out axX, out axY, out ayX, out ayY);
         }
@@ -852,22 +908,14 @@ public sealed class NameplateViewportControl : Control
                 var (slot, mesh) = GetActiveSelectedMesh();
                 if (slot != null && mesh != null)
                 {
-                    var world = MeshEditor.ComputeWorldVertices(_rigState, slot, mesh);
-                    int bestV = -1;
-                    float bestD = 12f;
-                    for (int i = 0; i < world.Length; i += 2)
-                    {
-                        var sp = WorldToScreen(world[i], world[i + 1]);
-                        float d = float.Hypot((float)pos.X - sp.X, (float)pos.Y - sp.Y);
-                        if (d < bestD) { bestD = d; bestV = i / 2; }
-                    }
+                    int bestV = HitTestMeshVertex(slot, mesh, pos);
                     if (bestV >= 0)
                     {
                         _dragMesh = mesh;
                         _dragMeshVertexIndex = bestV;
                         _dragDeformSlotIndex = slot.Data.Index;
                         _dragDeformFrame = null;
-                        _dragMeshStartSnapshot = _editorMode == EditorMode.Rig ? MeshEditor.TakeSnapshot(mesh) : null;
+                        _dragMeshStartSnapshot = _editorMode == EditorMode.Rig ? MeshEditor.TakeSnapshot(mesh, _rigState.Document) : null;
                         e.Pointer.Capture(this);
                         InvalidateVisual();
                         e.Handled = true;
@@ -886,15 +934,25 @@ public sealed class NameplateViewportControl : Control
                 }
             }
 
-            // 0C. Phase 4: Weight Painting radial brush
+            // 0C. Weights, Direct mode: click one vertex, hold and drag up/down to change its weight
+            if (_activeTool == ViewportTool.Weights && _weightBrushMode == WeightBrushMode.Direct && UpdateWeightVertex(pos))
+            {
+                (_weightDragY, _weightDragMoved) = (pos.Y, false);
+                e.Pointer.Capture(this);
+                InvalidateVisual();
+                e.Handled = true;
+                return;
+            }
+
+            // 0D. Phase 4: Weight Painting radial brush
             if (_activeTool == ViewportTool.Weights && _options.SelectedBoneIndex >= 0)
             {
                 var (slot, mesh) = GetActiveSelectedMesh();
-                bool nearActiveMesh = slot != null && mesh != null && IsPointNearMesh(slot, mesh, pos, _weightBrushRadiusPx);
+                bool nearActiveMesh = _weightBrushMode != WeightBrushMode.Direct && slot != null && mesh != null && IsPointNearMesh(slot, mesh, pos, _weightBrushRadiusPx);
                 if (slot != null && mesh != null && nearActiveMesh)
                 {
                     _dragMesh = mesh;
-                    _dragMeshStartSnapshot = MeshEditor.TakeSnapshot(mesh);
+                    _dragMeshStartSnapshot = MeshEditor.TakeSnapshot(mesh, _rigState.Document);
                     _isPaintingWeights = true;
                     ApplyWeightBrushAt(slot, mesh, pos);
                     e.Pointer.Capture(this);
@@ -926,6 +984,21 @@ public sealed class NameplateViewportControl : Control
 
             // 1. Check active gizmo handles first
             var handle = HitTestGizmo(pos);
+            if (ImageHandle() is { } image)
+            {
+                // A picked image can also be dragged by its own pixels, even under bones. Without moving it is a click, see OnPointerReleased.
+                bool onImage = handle == GizmoHandle.None && !e.KeyModifiers.HasFlag(KeyModifiers.Control) &&
+                    Array.IndexOf(_selectedSlotIndices, HitTestVisibleSlot(pos, meshOnly: false)) >= 0;
+                if (onImage) handle = _activeTool == ViewportTool.Rotate ? GizmoHandle.RotateRing : GizmoHandle.Free;
+                if (handle != GizmoHandle.None)
+                {
+                    (_pendingClickPick, _pressStartPos) = (onImage, pos);
+                    BeginGizmoDrag(0, handle, pos, image);
+                    e.Pointer.Capture(this);
+                    e.Handled = true;
+                    return;
+                }
+            }
             if (handle != GizmoHandle.None)
             {
                 if (TryGetActiveMultiLayerAnchor(out var multiBones, out float medianWx, out float medianWy))
@@ -944,8 +1017,8 @@ public sealed class NameplateViewportControl : Control
                 }
             }
 
-            // 2. Check bone picking (when bones are shown or an edit tool is active)
-            if (_options.ShowBones || _activeTool != ViewportTool.Select)
+            // 2. Check bone picking (when bones are shown or an edit tool is active; in Rig mode a hidden bone never takes a click meant for an image)
+            if (_options.ShowBones || (_activeTool != ViewportTool.Select && _editorMode != EditorMode.Rig))
             {
                 int picked = HitTestBone(pos);
                 if (picked >= 0)
@@ -982,6 +1055,35 @@ public sealed class NameplateViewportControl : Control
         float radiusWorld = _weightBrushRadiusPx / MathF.Max(0.05f, _zoom);
         WeightEditor.PaintBrush(_rigState, slot, mesh, _options.SelectedBoneIndex, wx, wy, radiusWorld, _weightBrushStrength, _weightBrushMode);
     }
+
+    private int HitTestMeshVertex(SlotState slot, MeshAttachment mesh, Point pos)
+    {
+        if (_rigState == null) return -1;
+        var world = MeshEditor.ComputeWorldVertices(_rigState, slot, mesh);
+        int bestV = -1;
+        float bestD = 12f;
+        for (int i = 0; i < world.Length; i += 2)
+        {
+            var sp = WorldToScreen(world[i], world[i + 1]);
+            float d = float.Hypot((float)pos.X - sp.X, (float)pos.Y - sp.Y);
+            if (d < bestD) { bestD = d; bestV = i / 2; }
+        }
+        return bestV;
+    }
+
+    private bool UpdateWeightVertex(Point pos)
+    {
+        var (slot, mesh) = GetActiveSelectedMesh();
+        if (slot == null || mesh == null) return false;
+        int hit = HitTestMeshVertex(slot, mesh, pos);
+        if (hit >= 0) (_weightVertex, _weightVertexSlot) = (hit, slot.Data); // empty space keeps the last vertex, so its weights stay readable
+        if (_weightVertexSlot == slot.Data) WeightVertexPicked?.Invoke(_weightVertex);
+        return hit >= 0;
+    }
+
+    /// <summary>Color of a mesh's n-th bound bone in the weights view and the bone list. It stays the same whichever bone is selected.</summary>
+    public static SKColor WeightColor(int boundOrder) =>
+        SKColor.FromHsv((75f + (0.4f + boundOrder * 0.618034f) % 1f * 320f) % 360f, 72f, 96f);
 
     private bool IsPointNearMesh(SlotState slot, MeshAttachment mesh, Point pos, float radiusPx)
     {
@@ -1134,10 +1236,11 @@ public sealed class NameplateViewportControl : Control
     private static bool PointInTriangle(float px, float py, SKPoint a, SKPoint b, SKPoint c)
         => TryGetBarycentric(px, py, a, b, c, out _, out _, out _);
 
-    private void BeginGizmoDrag(int boneIndex, GizmoHandle handle, Point pos)
+    private void BeginGizmoDrag(int boneIndex, GizmoHandle handle, Point pos, BoneState? image = null)
     {
         if (_rigState == null) return;
-        var bone = _rigState.Bones[boneIndex];
+        var bone = image ?? _rigState.Bones[boneIndex];
+        _imageDrag = image;
         _isDraggingGizmo = true;
         _activeHandle = handle;
         _dragBoneIndex = boneIndex;
@@ -1154,7 +1257,11 @@ public sealed class NameplateViewportControl : Control
 
         GetGizmoAxesWorld(bone, out _dragAxisX_WX, out _dragAxisX_WY, out _dragAxisY_WX, out _dragAxisY_WY);
 
-        if (bone.Parent != null)
+        if (image != null)
+        {
+            (_dragParentA, _dragParentB, _dragParentC, _dragParentD) = (1f, 0f, 0f, 1f); // its pose is in world space
+        }
+        else if (bone.Parent != null)
         {
             _dragParentA = bone.Parent.A;
             _dragParentB = bone.Parent.B;
@@ -1368,11 +1475,21 @@ public sealed class NameplateViewportControl : Control
             return;
         }
 
+        if (_weightDragY is { } startY)
+        {
+            double up = startY - pos.Y;
+            _weightDragMoved |= Math.Abs(up) >= 3; // a click with a shaky hand changes nothing
+            if (_weightDragMoved) WeightVertexDragged?.Invoke(up * (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 0.05 : 0.5));
+            e.Handled = true;
+            return;
+        }
+
         if (_isPaintingWeights && _dragMesh != null && _rigState != null)
         {
             var (slot, _) = GetActiveSelectedMesh();
             if (slot != null)
                 ApplyWeightBrushAt(slot, _dragMesh, pos);
+            UpdateWeightVertex(pos);
             RequestDeferredRedraw();
             e.Handled = true;
             return;
@@ -1380,6 +1497,15 @@ public sealed class NameplateViewportControl : Control
 
         if (_isDraggingGizmo && _rigState != null && _dragBoneIndex >= 0)
         {
+            if (_imageDrag != null)
+            {
+                _pendingClickPick &= Point.Distance(pos, _pressStartPos) <= 4;
+                if (!_pendingClickPick) DragImages(pos, e.KeyModifiers.HasFlag(KeyModifiers.Shift), ended: false);
+                RequestDeferredRedraw();
+                e.Handled = true;
+                return;
+            }
+
             if (_isDraggingMultiLayers && _multiDragTargets != null)
             {
                 var (poses, _) = ComputeMultiDraggedPoses(pos, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
@@ -1464,8 +1590,13 @@ public sealed class NameplateViewportControl : Control
             return;
         }
 
+        UpdateHoveredSlot();
+
         if (_activeTool == ViewportTool.Weights)
+        {
+            if (_weightBrushMode != WeightBrushMode.Direct) UpdateWeightVertex(pos);
             RequestDeferredRedraw();
+        }
 
         // Update hover highlight for gizmo handles (skip in Select/EditMesh/Weights where no gizmo is drawn)
         if (_activeTool is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear)
@@ -1555,7 +1686,7 @@ public sealed class NameplateViewportControl : Control
             }
             else
             {
-                float d = (projX + projY) / (scaleSens * 1.4f);
+                float d = (_imageDrag != null ? dwx + dwy : projX + projY) / (scaleSens * 1.4f); // an image grows up and to the right whichever way it is turned
                 sx = _dragStartPose.ScaleX + d;
                 sy = _dragStartPose.ScaleY + d;
             }
@@ -1615,6 +1746,15 @@ public sealed class NameplateViewportControl : Control
             return;
         }
 
+        if (_weightDragY != null)
+        {
+            _weightDragY = null;
+            e.Pointer.Capture(null);
+            WeightVertexDragEnded?.Invoke();
+            e.Handled = true;
+            return;
+        }
+
         if (_dragMesh != null && (_dragMeshVertexIndex >= 0 || _isPaintingWeights))
         {
             var mesh = _dragMesh;
@@ -1637,7 +1777,7 @@ public sealed class NameplateViewportControl : Control
             }
             else if (before != null)
             {
-                var after = MeshEditor.TakeSnapshot(mesh);
+                var after = MeshEditor.TakeSnapshot(mesh, _rigState.Document);
                 MeshEditCommitted?.Invoke(mesh, before, after, wasPaint ? "Paint Mesh Weights" : "Move Mesh Vertex");
             }
             InvalidateVisual();
@@ -1647,6 +1787,28 @@ public sealed class NameplateViewportControl : Control
 
         if (_isDraggingGizmo)
         {
+            if (_imageDrag != null)
+            {
+                var at = e.GetPosition(this);
+                bool click = _pendingClickPick;
+                if (!click) DragImages(at, e.KeyModifiers.HasFlag(KeyModifiers.Shift), ended: true);
+                _imageDrag = null;
+                _isDraggingGizmo = _pendingClickPick = false;
+                _activeHandle = GizmoHandle.None;
+                _dragBoneIndex = -1;
+                _dragHudText = null;
+                e.Pointer.Capture(null);
+                if (click)
+                {
+                    int bone = _options.ShowBones ? HitTestBone(at) : -1;
+                    if (bone >= 0) BonePicked?.Invoke(bone);
+                    else SlotPicked?.Invoke(HitTestVisibleSlot(at, meshOnly: false));
+                }
+                InvalidateVisual();
+                e.Handled = true;
+                return;
+            }
+
             if (_isDraggingMultiLayers)
             {
                 var posMulti = e.GetPosition(this);
@@ -1748,6 +1910,7 @@ public sealed class NameplateViewportControl : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        SetHoveredSlot(-1);
         if (_hoveredWidgetField != NameplateWidgetTextField.None)
         {
             _hoveredWidgetField = NameplateWidgetTextField.None;
@@ -1877,14 +2040,16 @@ public sealed class NameplateViewportControl : Control
             _cameraY,
             _zoom,
             _editorMode,
+            ImageHandle(),
             effectiveTool,
-            _transformSpace,
+            GizmoSpace,
             IsReadOnlyPreview ? GizmoHandle.None : (_isDraggingGizmo ? _activeHandle : _hoveredHandle),
             IsReadOnlyPreview ? null : _dragHudText,
             effectiveGhostAnim,
             _ghostTime,
             _weightBrushRadiusPx,
             _weightBrushMode,
+            _weightVertexSlot == GetActiveSelectedMesh().Slot?.Data ? _weightVertex : -1,
             _lastHoverPointer,
             !IsReadOnlyPreview && _isCreatingBone,
             _createStartWx, _createStartWy, _createCurWx, _createCurWy,
@@ -1893,7 +2058,7 @@ public sealed class NameplateViewportControl : Control
             !IsReadOnlyPreview && _isDraggingIkChain,
             _dragIkTargetWx, _dragIkTargetWy,
             _autoIkTolerance,
-            IsReadOnlyPreview ? -1 : _hoveredSlotIndex,
+            IsReadOnlyPreview || _isDraggingGizmo ? -1 : _hoveredSlotIndex,
             IsReadOnlyPreview ? Array.Empty<int>() : _selectedSlotIndices,
             !IsReadOnlyPreview && _isDraggingMultiLayers,
             _multiDragLivePivotX, _multiDragLivePivotY,
@@ -1949,6 +2114,7 @@ public sealed class NameplateViewportControl : Control
         private readonly ViewportBackgroundMode _bgMode;
         private readonly float _camX, _camY, _zoom;
         private readonly EditorMode _editorMode;
+        private readonly BoneState? _imageHandle;
         private readonly ViewportTool _tool;
         private readonly TransformSpace _space;
         private readonly GizmoHandle _highlightHandle;
@@ -1957,6 +2123,7 @@ public sealed class NameplateViewportControl : Control
         private readonly float _ghostTime;
         private readonly float _brushRadiusPx;
         private readonly WeightBrushMode _brushMode;
+        private readonly int _weightVertex;
         private readonly Point _hoverPtr;
         private readonly bool _isCreatingBone;
         private readonly float _cbX0, _cbY0, _cbX1, _cbY1;
@@ -1995,6 +2162,7 @@ public sealed class NameplateViewportControl : Control
             ViewportBackgroundMode bgMode,
             float camX, float camY, float zoom,
             EditorMode editorMode,
+            BoneState? imageHandle,
             ViewportTool tool,
             TransformSpace space,
             GizmoHandle highlightHandle,
@@ -2003,6 +2171,7 @@ public sealed class NameplateViewportControl : Control
             float ghostTime,
             float brushRadiusPx,
             WeightBrushMode brushMode,
+            int weightVertex,
             Point hoverPtr,
             bool isCreatingBone,
             float cbX0, float cbY0, float cbX1, float cbY1,
@@ -2040,6 +2209,7 @@ public sealed class NameplateViewportControl : Control
             _camY = camY;
             _zoom = zoom;
             _editorMode = editorMode;
+            _imageHandle = imageHandle;
             _tool = tool;
             _space = space;
             _highlightHandle = highlightHandle;
@@ -2048,6 +2218,7 @@ public sealed class NameplateViewportControl : Control
             _ghostTime = ghostTime;
             _brushRadiusPx = brushRadiusPx;
             _brushMode = brushMode;
+            _weightVertex = weightVertex;
             _hoverPtr = hoverPtr;
             _isCreatingBone = isCreatingBone;
             _cbX0 = cbX0; _cbY0 = cbY0; _cbX1 = cbX1; _cbY1 = cbY1;
@@ -2298,7 +2469,7 @@ public sealed class NameplateViewportControl : Control
             BoneState? singleBone = null;
             System.Collections.Generic.List<int>? multiBones = null;
 
-            if (_selectedSlotIndices.Length > 1 &&
+            if (_imageHandle == null && _selectedSlotIndices.Length > 1 &&
                 _tool is not (ViewportTool.EditMesh or ViewportTool.Weights or ViewportTool.CreateBone))
             {
                 multiBones = MultiLayerTransformHelper.CollectTargetBoneIndices(_rig, _selectedSlotIndices);
@@ -2331,9 +2502,9 @@ public sealed class NameplateViewportControl : Control
             if (!isMulti)
             {
                 int sel = _options.SelectedBoneIndex;
-                if (sel < 0 || sel >= _rig.Bones.Length) return;
+                if (_imageHandle == null && (sel < 0 || sel >= _rig.Bones.Length)) return;
 
-                singleBone = _rig.Bones[sel];
+                singleBone = _imageHandle ?? _rig.Bones[sel];
                 ox = vw * 0.5f + _camX + (_options.FlipX ? -_zoom : _zoom) * singleBone.WorldX;
                 oy = vh * 0.5f + _camY - _zoom * singleBone.WorldY;
             }
@@ -2528,12 +2699,6 @@ public sealed class NameplateViewportControl : Control
             canvas.DrawPath(path, fill);
         }
 
-        private static readonly SKColor[] BonePiePalette =
-        {
-            new(56, 189, 248), new(248, 113, 113), new(74, 222, 128), new(251, 191, 36),
-            new(192, 132, 252), new(251, 146, 60), new(45, 212, 191), new(244, 114, 182)
-        };
-
         private SKPoint W2S(float wx, float wy, float vw, float vh) => new(
             vw * 0.5f + _camX + (_options.FlipX ? -_zoom : _zoom) * wx,
             vh * 0.5f + _camY - _zoom * wy);
@@ -2564,7 +2729,7 @@ public sealed class NameplateViewportControl : Control
                 drewPrimary = true;
             }
 
-            // 3. Draw live amber hover preview when hovering another row in the Layers panel
+            // 3. Draw live amber hover preview of the layer under the mouse, in the Layers panel or in the viewport
             if (_hoveredSlotIndex >= 0 && _hoveredSlotIndex < _rig.Slots.Length && (!drewPrimary || _hoveredSlotIndex != primaryIdx))
             {
                 DrawSlotHighlight(canvas, vw, vh, _hoveredSlotIndex, isHover: true, showHandlesAndBadge: true);
@@ -2809,6 +2974,30 @@ public sealed class NameplateViewportControl : Control
                     for (int i = 0; i < vCount; i++)
                         screenPts[i] = W2S(world[i * 2], world[i * 2 + 1], vw, vh);
 
+                    var table = _tool == ViewportTool.Weights ? WeightEditor.ExtractWeightTable(activeMesh, activeSlot.Bone.Data.Index) : null;
+                    var bound = WeightEditor.GetBoundBoneIndices(activeMesh);
+                    if (bound.Count == 0) bound.Add(activeSlot.Bone.Data.Index);
+                    SKColor BoneColor(int bone) => WeightColor(bound.IndexOf(bone));
+
+                    // Shade the mesh with the colors of the bones that move it
+                    if (table != null)
+                    {
+                        var shades = new SKColor[vCount];
+                        for (int i = 0; i < vCount; i++)
+                        {
+                            float r = 0f, g = 0f, b = 0f;
+                            foreach (var (bone, weight) in table[i])
+                            {
+                                var c = BoneColor(bone);
+                                (r, g, b) = (r + c.Red * weight, g + c.Green * weight, b + c.Blue * weight);
+                            }
+                            shades[i] = new SKColor((byte)Math.Clamp(r, 0f, 255f), (byte)Math.Clamp(g, 0f, 255f), (byte)Math.Clamp(b, 0f, 255f), 165);
+                        }
+                        using var shadeVerts = SKVertices.CreateCopy(SKVertexMode.Triangles, screenPts, null, shades, activeMesh.Triangles);
+                        using var shadePaint = new SKPaint { Color = SKColors.White };
+                        canvas.DrawVertices(shadeVerts, SKBlendMode.Modulate, shadePaint);
+                    }
+
                     // Triangle wireframe
                     using var triPaint = new SKPaint { Color = new SKColor(56, 189, 248, 175), StrokeWidth = 1.25f, IsAntialias = true };
                     var tris = activeMesh.Triangles;
@@ -2846,24 +3035,37 @@ public sealed class NameplateViewportControl : Control
                             canvas.DrawCircle(p.X, p.Y, r, vStroke);
                         }
                     }
-                    else if (_tool == ViewportTool.Weights)
+                    else if (table != null)
                     {
-                        var table = WeightEditor.ExtractWeightTable(activeMesh, activeSlot.Bone.Data.Index);
+                        // The mesh's bones, in the same colors as the shading, the pies and the bone list; the selected one has a white outline
+                        using var boneBack = new SKPaint { StrokeWidth = 6.5f, StrokeCap = SKStrokeCap.Round, IsAntialias = true };
+                        using var boneLine = new SKPaint { StrokeWidth = 3.5f, StrokeCap = SKStrokeCap.Round, IsAntialias = true };
+                        foreach (int bone in bound)
+                        {
+                            var b = _rig.Bones[bone];
+                            b.LocalToWorld(b.Data.Length, 0f, out float tipX, out float tipY);
+                            SKPoint from = W2S(b.WorldX, b.WorldY, vw, vh), to = W2S(tipX, tipY, vw, vh);
+                            boneLine.Color = BoneColor(bone);
+                            boneBack.Color = bone == _options.SelectedBoneIndex ? SKColors.White : new SKColor(15, 23, 42);
+                            canvas.DrawLine(from, to, boneBack);
+                            canvas.DrawCircle(from, 7f, boneBack);
+                            canvas.DrawLine(from, to, boneLine);
+                            canvas.DrawCircle(from, 5f, boneLine);
+                        }
+
                         using var pieStroke = new SKPaint { Color = new SKColor(15, 23, 42, 225), Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f, IsAntialias = true };
                         using var pieFill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
                         for (int i = 0; i < vCount; i++)
                         {
                             var p = screenPts[i];
-                            const float pr = 7.0f;
+                            float pr = i == _weightVertex ? 12f : 5f;
                             var rect = new SKRect(p.X - pr, p.Y - pr, p.X + pr, p.Y + pr);
                             float startAngle = -90f;
                             foreach (var kv in table[i])
                             {
                                 float sweep = kv.Value * 360f;
                                 if (sweep < 1f) continue;
-                                pieFill.Color = kv.Key == _options.SelectedBoneIndex
-                                    ? new SKColor(253, 224, 71)
-                                    : BonePiePalette[Math.Abs(kv.Key) % BonePiePalette.Length];
+                                pieFill.Color = BoneColor(kv.Key);
                                 canvas.DrawArc(rect, startAngle, sweep, true, pieFill);
                                 startAngle += sweep;
                             }
@@ -2873,8 +3075,8 @@ public sealed class NameplateViewportControl : Control
                 }
             }
 
-            // 2. Radial brush cursor ring (always visible in Weights mode)
-            if (_tool == ViewportTool.Weights && _hoverPtr.X > 1 && _hoverPtr.Y > 1)
+            // 2. Radial brush cursor ring
+            if (_tool == ViewportTool.Weights && _brushMode != WeightBrushMode.Direct && _hoverPtr.X > 1 && _hoverPtr.Y > 1)
             {
                 using var brushPaint = new SKPaint
                 {
@@ -2905,7 +3107,9 @@ public sealed class NameplateViewportControl : Control
                         ? _rig.Bones[_options.SelectedBoneIndex].Data.Name
                         : "none";
                     string modeLbl = _brushMode == WeightBrushMode.Remove ? "Remove" : "Add";
-                    badgeText = $"WEIGHT PAINT ({modeLbl}) · {activeMesh.Name} → Bone: {bName}";
+                    badgeText = _brushMode == WeightBrushMode.Direct
+                        ? $"VERTEX WEIGHTS · {activeMesh.Name} · Click a vertex, drag it up or down"
+                        : $"WEIGHT PAINT ({modeLbl}) · {activeMesh.Name} → Bone: {bName}";
                     accent = new SKColor(251, 191, 36);
                 }
             }
@@ -2918,7 +3122,7 @@ public sealed class NameplateViewportControl : Control
             using var txtPaint = new SKPaint { Color = new SKColor(241, 245, 249), TextSize = 11.5f, IsAntialias = true };
             float tw = txtPaint.MeasureText(badgeText);
             float bx = MathF.Max(12f, vw - tw - 34f);
-            float by = 14f;
+            float by = 52f; // below the floating toolbar
             var pill = new SKRect(bx, by, bx + tw + 22f, by + 24f);
             using var pillBg = new SKPaint { Color = new SKColor(15, 20, 30, 225), IsAntialias = true };
             using var pillBorder = new SKPaint { Color = accent.WithAlpha(185), Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f, IsAntialias = true };

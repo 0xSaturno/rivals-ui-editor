@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RivalsUIEditor.App.Controls;
@@ -39,6 +40,7 @@ public sealed partial class MainViewModel
 
     public bool IsEditMeshTool => ActiveTool == ViewportTool.EditMesh;
     public bool IsWeightsTool => ActiveTool == ViewportTool.Weights;
+    public bool IsWeightBrushActive => IsWeightsTool && WeightBrushModeIndex != 2; // Direct mode has no brush
     public bool IsCreateBoneTool => ActiveTool == ViewportTool.CreateBone;
 
     [ObservableProperty] private int _selectedInspectorTabIndex = 0; // 0=Scene, 1=Atlas, 2=Media, 3=Mesh, 4=Tools
@@ -100,26 +102,37 @@ public sealed partial class MainViewModel
         if (int.TryParse(indexStr, out int idx))
             SelectedMediaSubTabIndex = Math.Clamp(idx, 0, 1);
     }
-    [ObservableProperty] private int _weightBrushModeIndex = 0; // 0=Add, 1=Remove
+    [ObservableProperty] private int _weightBrushModeIndex = 0; // 0=Add, 1=Remove, 2=Direct
     [ObservableProperty] private double _weightBrushRadius = 46.0;
     [ObservableProperty] private double _weightBrushStrength = 0.25;
 
     [ObservableProperty] private bool _hasSelectedMesh;
+    [ObservableProperty] private bool _selectedMeshIsWeighted;
     [ObservableProperty] private bool _canConvertSelectedSlotToMesh;
     [ObservableProperty] private string _selectedMeshSummary = "Select a slot with a Mesh or Region attachment";
     [ObservableProperty] private double _traceAlphaThreshold = 24.0;
     [ObservableProperty] private double _traceSimplifyEpsilon = 6.0;
     [ObservableProperty] private int _interiorGridDivisions = 3;
 
-    public ObservableCollection<string> BoundMeshBones { get; } = new();
+    private int _weightVertex = -1;
+    private SlotData? _weightVertexSlot;
+    private (MeshAttachment Mesh, MeshSnapshot Before)? _weightEdit; // open while a weight is being dragged or typed
+    private double _weightDragFrom;
+    [ObservableProperty] private string _weightVertexLabel = string.Empty;
+    public ObservableCollection<WeightBoneRowViewModel> BoundMeshBones { get; } = new();
+    public WeightBoneRowViewModel? SelectedWeightBone
+    {
+        get => BoundMeshBones.FirstOrDefault(r => r.Index == SelectedBone?.Index);
+        set { if (value != null) SelectBoneByIndex(value.Index); }
+    }
 
-    partial void OnWeightBrushModeIndexChanged(int value) => PushWeightBrush();
+    partial void OnWeightBrushModeIndexChanged(int value) { OnPropertyChanged(nameof(IsWeightBrushActive)); PushWeightBrush(); RefreshVertexWeights(); }
     partial void OnWeightBrushRadiusChanged(double value) => PushWeightBrush();
     partial void OnWeightBrushStrengthChanged(double value) => PushWeightBrush();
 
     private void PushWeightBrush()
     {
-        var mode = WeightBrushModeIndex == 1 ? WeightBrushMode.Remove : WeightBrushMode.Add;
+        var mode = WeightBrushModeIndex switch { 1 => WeightBrushMode.Remove, 2 => WeightBrushMode.Direct, _ => WeightBrushMode.Add };
         WeightBrushChanged?.Invoke(mode, (float)WeightBrushRadius, (float)WeightBrushStrength);
     }
 
@@ -127,6 +140,16 @@ public sealed partial class MainViewModel
     {
         var row = FindSlotRow(slotIndex);
         if (row != null) SelectedSlot = row;
+    }
+
+    /// <summary>In Rig mode these tools work on the picked image itself. Everywhere else only a bone can be edited.</summary>
+    public bool PicksImages => IsRigMode && ActiveTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.EditMesh;
+
+    /// <summary>Lets go of the bone so the image can be edited alone, or takes the bone that drives it where only bones can be edited.</summary>
+    private void TargetSelectedImage()
+    {
+        int bone = PicksImages || SelectedSlot == null ? -1 : FindPrimaryBoneForSlot(SelectedSlot.Slot);
+        SelectedBone = bone >= 0 && bone < Bones.Count ? Bones[bone] : null;
     }
 
     /// <summary>
@@ -141,14 +164,8 @@ public sealed partial class MainViewModel
         SelectedSlot = row;
         SelectedSlotsSyncRequested?.Invoke(new[] { slotIndex });
 
-        // Also select the driving bone unless in Weights mode (where the brush bone stays pinned)
-        if (ActiveTool != ViewportTool.Weights && slotIndex < CurrentRigState.Slots.Length)
-        {
-            var slot = CurrentRigState.Slots[slotIndex];
-            int boneIdx = FindPrimaryBoneForSlot(slot);
-            if (boneIdx >= 0 && boneIdx < Bones.Count)
-                SelectedBone = Bones[boneIdx];
-        }
+        // In Weights mode the brush bone stays pinned
+        if (ActiveTool != ViewportTool.Weights) TargetSelectedImage();
 
         if (SelectedInspectorTabIndex == 0)
             SelectedOutlinerTabIndex = 0; // Focus Layers (Slots) list when Scene tab is open
@@ -157,7 +174,9 @@ public sealed partial class MainViewModel
         {
             var s = CurrentRigState.Slots[slotIndex];
             string attName = s.Attachment?.Name ?? "(empty)";
-            StatusText = $"Selected layer '{s.Data.Name}' ({attName}) · Bone: {SelectedBone?.Name ?? s.Bone.Data.Name}";
+            StatusText = PicksImages
+                ? $"Selected image '{s.Data.Name}' ({attName}). Move, rotate and scale leave its bones alone; click a bone to edit the bone."
+                : $"Selected layer '{s.Data.Name}' ({attName}) · Bone: {SelectedBone?.Name ?? s.Bone.Data.Name}";
         }
     }
 
@@ -193,6 +212,7 @@ public sealed partial class MainViewModel
         UpdateSelectedSlots(rows);
         SelectedSlot = rows.LastOrDefault();
         SelectedSlotsSyncRequested?.Invoke(currentIndices);
+        if (PicksImages) SelectedBone = null;
 
         if (SelectedInspectorTabIndex == 0)
             SelectedOutlinerTabIndex = 0;
@@ -385,6 +405,7 @@ public sealed partial class MainViewModel
     {
         OnPropertyChanged(nameof(IsEditMeshTool));
         OnPropertyChanged(nameof(IsWeightsTool));
+        OnPropertyChanged(nameof(IsWeightBrushActive));
         OnPropertyChanged(nameof(IsCreateBoneTool));
         if (ActiveTool == ViewportTool.CreateBone && !IsRigMode)
             IsRigMode = true;
@@ -426,9 +447,9 @@ public sealed partial class MainViewModel
 
     private void SyncMeshAndWeightsInspector()
     {
-        BoundMeshBones.Clear();
         if (CurrentRigState == null || SelectedSlot == null || CurrentDocument == null)
         {
+            BoundMeshBones.Clear();
             HasSelectedMesh = false;
             CanConvertSelectedSlotToMesh = false;
             SelectedMeshSummary = "Select a slot in Outliner";
@@ -439,16 +460,24 @@ public sealed partial class MainViewModel
         if (slot.Attachment is MeshAttachment mesh)
         {
             HasSelectedMesh = true;
+            SelectedMeshIsWeighted = mesh.VertexData.IsWeighted;
             CanConvertSelectedSlotToMesh = false;
             int verts = mesh.VertexData.WorldVerticesLength / 2;
-            int tris = mesh.Triangles.Length / 3;
             var bound = WeightEditor.GetBoundBoneIndices(mesh);
-            SelectedMeshSummary = $"Mesh '{mesh.Name}': {verts} verts ({mesh.HullLength} hull) · {tris} tris · {(mesh.VertexData.IsWeighted ? $"Weighted ({bound.Count} bones)" : "Unweighted")}";
-            foreach (int bIdx in bound)
+            SelectedMeshSummary = $"{mesh.Name}: {verts} vertices, {(mesh.VertexData.IsWeighted ? $"weighted to {bound.Count} {(bound.Count == 1 ? "bone" : "bones")}" : "no weights")}";
+            if (!mesh.VertexData.IsWeighted) bound.Add(slot.Bone.Data.Index); // every vertex follows the layer's bone
+            var rows = bound.Select(bIdx => new WeightBoneRowViewModel
             {
-                string bName = bIdx >= 0 && bIdx < CurrentDocument.Bones.Count ? CurrentDocument.Bones[bIdx].Name : $"bone#{bIdx}";
-                BoundMeshBones.Add($"#{bIdx}  {bName}");
+                Index = bIdx,
+                Label = $"#{bIdx}  {(bIdx >= 0 && bIdx < CurrentDocument.Bones.Count ? CurrentDocument.Bones[bIdx].Name : $"bone#{bIdx}")}",
+                Edited = EditVertexWeight
+            }).ToList();
+            if (!rows.Select(r => r.Label).SequenceEqual(BoundMeshBones.Select(r => r.Label))) // an unchanged list keeps its scroll position
+            {
+                BoundMeshBones.Clear();
+                foreach (var row in rows) BoundMeshBones.Add(row);
             }
+            RefreshVertexWeights();
         }
         else if (slot.Attachment is RegionAttachment reg)
         {
@@ -462,6 +491,64 @@ public sealed partial class MainViewModel
             CanConvertSelectedSlotToMesh = false;
             SelectedMeshSummary = $"Slot '{slot.Data.Name}' has {(slot.Attachment?.Type.ToString() ?? "no")} attachment.";
         }
+    }
+
+    public void HandleWeightVertexPicked(int vertex)
+    {
+        (_weightVertex, _weightVertexSlot) = (vertex, GetSelectedSlotMesh().Slot?.Data);
+        RefreshVertexWeights();
+        if (WeightBrushModeIndex != 2) return;
+        SelectedWeightBone ??= BoundMeshBones.MaxBy(r => r.Percent); // the selected bone doesn't move this mesh: take the vertex's strongest
+        StatusText = $"Vertex #{vertex}: drag it up or down to change '{SelectedBone?.Name}', or pick another bone in Bound Bones.";
+    }
+
+    /// <summary>Changes the selected bone's share of the held vertex by this many percent since the drag began.</summary>
+    public void HandleWeightVertexDragged(double percent)
+    {
+        if (SelectedWeightBone is not { } row) return;
+        if (_weightEdit == null) _weightDragFrom = row.Percent;
+        row.Percent = Math.Clamp(_weightDragFrom + percent, 0, 100);
+    }
+
+    private void EditVertexWeight(WeightBoneRowViewModel row, double percent)
+    {
+        var (slot, mesh) = GetSelectedSlotMesh();
+        if (CurrentDocument == null || CurrentRigState == null || slot == null || mesh == null) return;
+        // Every step of a drag starts from the original weights, so dragging to 100% and back keeps the other bones' proportions.
+        if (_weightEdit is { } edit) MeshEditor.RestoreSnapshot(edit.Mesh, edit.Before, CurrentDocument.Atlas);
+        else _weightEdit = (mesh, MeshEditor.TakeSnapshot(mesh, CurrentDocument));
+
+        if (!WeightEditor.SetVertexWeight(CurrentRigState, slot, mesh, _weightVertex, row.Index, (float)(percent / 100.0)))
+            StatusText = $"Vertex #{_weightVertex} follows only this bone. Raise another bone's weight instead (Bind Bone adds one).";
+        RefreshVertexWeights();
+        ViewportRedrawRequested?.Invoke();
+    }
+
+    public void CommitVertexWeight()
+    {
+        if (_weightEdit is not { } edit || CurrentDocument == null) return;
+        _weightEdit = null;
+        if (edit.Before.Vertices.SequenceEqual(edit.Mesh.VertexData.Vertices)) RefreshVertexWeights(); // refused or dragged back
+        else HandleMeshEditCommitted(edit.Mesh, edit.Before, MeshEditor.TakeSnapshot(edit.Mesh, CurrentDocument), $"Set Weights of Vertex #{_weightVertex}");
+    }
+
+    private void RefreshVertexWeights()
+    {
+        var (slot, mesh) = GetSelectedSlotMesh();
+        var table = slot != null && mesh != null ? WeightEditor.ExtractWeightTable(mesh, slot.Bone.Data.Index) : null;
+        var weights = _weightVertexSlot == slot?.Data ? table?.ElementAtOrDefault(_weightVertex) : null;
+        bool direct = WeightBrushModeIndex == 2;
+        WeightVertexLabel = weights != null ? $"Vertex #{_weightVertex}" : $"Weights tool (G): {(direct ? "click" : "hover")} a vertex";
+        for (int i = 0; i < BoundMeshBones.Count; i++)
+        {
+            var row = BoundMeshBones[i];
+            var c = NameplateViewportControl.WeightColor(i);
+            row.Swatch = new SolidColorBrush(Color.FromRgb(c.Red, c.Green, c.Blue));
+            row.HasVertex = weights != null;
+            row.CanEdit = direct;
+            row.Show(Math.Round((weights?.GetValueOrDefault(row.Index) ?? 0f) * 100.0, 1));
+        }
+        OnPropertyChanged(nameof(SelectedWeightBone));
     }
 
     // =========================================================================
@@ -498,14 +585,14 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         int hullVerts = MeshEditor.TraceAlphaHull(CurrentDocument.Atlas, mesh, (byte)Math.Clamp(TraceAlphaThreshold, 1, 250), (float)TraceSimplifyEpsilon, 2f);
         if (hullVerts < 3)
         {
             StatusText = "Auto-Trace could not find an opaque contour for this mesh's region.";
             return;
         }
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Auto-Trace '{mesh.Name}'", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -524,14 +611,14 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         int added = MeshEditor.GenerateInteriorVertices(mesh, CurrentDocument.Atlas, InteriorGridDivisions);
         if (added == 0)
         {
             StatusText = "No new interior vertices fit inside the hull at this grid spacing.";
             return;
         }
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Generate Interior ({added} verts)", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -545,9 +632,9 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         MeshEditor.ResetToQuad(mesh, CurrentDocument.Atlas);
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Reset '{mesh.Name}' to Quad", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -575,9 +662,9 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         WeightEditor.BindBone(CurrentRigState, slot, mesh, SelectedBone.Index, autoWeight: true);
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Bind '{SelectedBone.Name}' -> '{mesh.Name}'", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -591,13 +678,13 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         if (!WeightEditor.RemoveBone(CurrentRigState, slot, mesh, SelectedBone.Index))
         {
             StatusText = $"Bone '{SelectedBone.Name}' is not bound to '{mesh.Name}'.";
             return;
         }
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Unbind '{SelectedBone.Name}'", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -611,9 +698,9 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         WeightEditor.AutoWeight(CurrentRigState, slot, mesh);
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Auto-Weight '{mesh.Name}'", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -627,10 +714,11 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         WeightEditor.SmoothWeights(CurrentRigState, slot, mesh, iterations: 2, factor: 0.5f);
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Smooth Weights '{mesh.Name}'", mesh, CurrentDocument.Atlas, before, after));
+        SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
         StatusText = $"Smoothed weights across mesh edges for '{mesh.Name}'.";
     }
@@ -642,10 +730,10 @@ public sealed partial class MainViewModel
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
 
-        var before = MeshEditor.TakeSnapshot(mesh);
+        var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         int pruned = WeightEditor.PruneWeights(CurrentRigState, slot, mesh, 0.01f);
         if (pruned == 0) { StatusText = "No weights below 1% found to prune."; return; }
-        var after = MeshEditor.TakeSnapshot(mesh);
+        var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Prune {pruned} Weight(s)", mesh, CurrentDocument.Atlas, before, after));
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
@@ -660,7 +748,7 @@ public sealed partial class MainViewModel
     public void CreateChildBone()
     {
         if (CurrentDocument == null) return;
-        int parentIdx = SelectedBone?.Index ?? 0;
+        int parentIdx = SelectedBone?.Index ?? (SelectedSlot != null ? FindPrimaryBoneForSlot(SelectedSlot.Slot) : 0);
         HandleCreateBoneCommitted(parentIdx, 20f, 0f, 0f, 50f);
     }
 
@@ -807,7 +895,7 @@ public sealed partial class MainViewModel
         if (selectBoneIndex.HasValue && selectBoneIndex.Value >= 0 && selectBoneIndex.Value < Bones.Count)
             SelectedBone = Bones[selectBoneIndex.Value];
         else if (Bones.Count > 0 && (SelectedBone == null || SelectedBone.Index >= Bones.Count))
-            SelectedBone = Bones[0];
+            SelectedBone = PicksImages && SelectedSlot != null ? null : Bones[0];
 
         SyncSelectedBoneInspector();
         SyncSelectedSlotInspector();
