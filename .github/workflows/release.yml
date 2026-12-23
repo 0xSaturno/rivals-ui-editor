@@ -35,7 +35,8 @@ jobs:
           cp vendor/UAssetToolRivals/NOTICE.md publish/licenses/UAssetTool-NOTICE.md
           cp vendor/Kari.UI/LICENSE publish/licenses/Kari.UI-LICENSE.txt
           mv publish/runtimes/win-x64/native/ISPC_LICENSE.txt publish/licenses/
-          rm -r publish/runtimes publish/UAssetTool.runtimeconfig.json
+          # Some SDK versions also write UAssetTool.runtimeconfig.json; the app does not use it.
+          rm -rf publish/runtimes publish/UAssetTool.runtimeconfig.json
 
       - uses: actions/upload-artifact@v7
         with:
