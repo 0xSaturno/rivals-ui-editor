@@ -50,6 +50,7 @@ public sealed class ProjectWorkspaceState
     public float WorkAreaStart { get; set; }
     public float WorkAreaEnd { get; set; }
     public List<string> HiddenSlotNames { get; set; } = new();
+    public List<RulerGuide> Guides { get; set; } = new();
 }
 
 public sealed record LoadedProjectWorkspace(
@@ -93,6 +94,7 @@ public static class ProjectWorkspace
         state.WorkAreaEnabled = document.WorkAreaEnabled;
         state.WorkAreaStart = document.WorkAreaStart;
         state.WorkAreaEnd = document.WorkAreaEnd;
+        state.Guides = new List<RulerGuide>(document.Guides);
         state.HiddenSlotNames = new List<string>();
         foreach (var slot in document.Slots)
             if (slot.IsHidden) state.HiddenSlotNames.Add(slot.Name);
@@ -140,6 +142,7 @@ public static class ProjectWorkspace
         doc.WorkAreaEnabled = state.WorkAreaEnabled;
         doc.WorkAreaStart = state.WorkAreaStart;
         doc.WorkAreaEnd = state.WorkAreaEnd;
+        doc.Guides = state.Guides ?? new();
         if (state.HiddenSlotNames is { Count: > 0 })
         {
             var hiddenSet = new HashSet<string>(state.HiddenSlotNames, StringComparer.Ordinal);
@@ -199,6 +202,7 @@ public static class ProjectWorkspace
         clone.WorkAreaEnabled = src.WorkAreaEnabled;
         clone.WorkAreaStart = src.WorkAreaStart;
         clone.WorkAreaEnd = src.WorkAreaEnd;
+        clone.Guides = src.Guides;
         foreach (var gs in src.GifSources)
             clone.GifSources.Add(gs);
         foreach (var clip in src.MediaClips)

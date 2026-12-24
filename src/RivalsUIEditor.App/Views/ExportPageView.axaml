@@ -133,7 +133,8 @@
                             Height="26" Padding="8,2"
                             IsChecked="True"
                             IsCheckedChanged="OnPreviewOptionChanged"
-                            ToolTip.Tip="Clip to nameplate cutout">
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Clip to nameplate cutout (nameplates only)">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <PathIcon Classes="xs" Data="{StaticResource Icon.Template}" />
                   <TextBlock Text="Cutout" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -144,7 +145,8 @@
                             Height="26" Padding="8,2"
                             IsChecked="False"
                             IsCheckedChanged="OnPreviewWidgetToggled"
-                            ToolTip.Tip="Nameplate widget preview">
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Nameplate widget preview (nameplates only)">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <PathIcon Classes="xs" Data="{StaticResource Icon.Layers3D}" />
                   <TextBlock Text="Widget" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -154,7 +156,8 @@
                             Classes="iconTool" Width="28" Height="26"
                             IsChecked="True"
                             IsCheckedChanged="OnPreviewOptionChanged"
-                            ToolTip.Tip="Safe Frame &amp; Cutout Guide">
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Safe Frame &amp; Cutout Guide (nameplates only)">
                 <PathIcon Classes="sm" Data="{StaticResource Icon.SafeFrame}" />
               </ToggleButton>
               <ToggleButton x:Name="PreviewClipToggle"

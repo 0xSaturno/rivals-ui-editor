@@ -699,6 +699,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _flipX;
     [ObservableProperty] private bool _showHudStats;
     public bool ShowViewportHudOverlay => HasLoadedRig && ShowHudStats;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ViewportOverlayMargin))]
+    private bool _showRulers;
+    /// <summary>Keeps the labels and buttons that float on the view clear of its rulers.</summary>
+    public Thickness ViewportOverlayMargin => ShowRulers
+        ? new Thickness(10 + NameplateViewportControl.RulerLeft, 10 + NameplateViewportControl.RulerTop, 10, 10)
+        : new Thickness(10);
     [ObservableProperty] private int _selectedBackgroundIndex = 0; // Checker, Dark, Black, Light
     [ObservableProperty] private bool _showAllAtlasRegionBoxes = true;
 
@@ -813,6 +820,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnShowHudStatsChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowViewportHudOverlay));
+    }
+
+    /// <summary>False for assets that are no nameplate, and in Rig mode when the setup pose is not on the plate, where its outline would be in the wrong place.</summary>
+    [ObservableProperty] private bool _plateOutlineFits = true;
+    public string NameplateFrameTip => PlateOutlineFits
+        ? "Safe Frame & Cutout Guide"
+        : !GamePaksSource.IsNameplate(CurrentDocument?.UeMetadata) ? "Safe Frame & Cutout Guide: only for nameplates"
+        : "Safe Frame & Cutout Guide: Animate mode only here, because the animation moves this nameplate into place";
+
+    partial void OnPlateOutlineFitsChanged(bool value) => PushRenderOptions();
+
+    private void UpdatePlateOutlineFits()
+    {
+        PlateOutlineFits = CurrentDocument == null ||
+            GamePaksSource.IsNameplate(CurrentDocument.UeMetadata) && (!IsRigMode || SnapSolver.SetupPoseSitsOnPlate(CurrentDocument));
+        OnPropertyChanged(nameof(NameplateFrameTip)); // the reason can change while the outline stays hidden
+    }
+
+    partial void OnShowRulersChanged(bool value)
+    {
+        if (value) StatusText = "Drag out of a ruler to add a guide. Drag a guide back to remove it, or double-click it to type its position.";
+    }
+
+    public void SetGuides(IReadOnlyList<RulerGuide> guides, string description)
+    {
+        if (CurrentDocument == null) return;
+        UndoStack.Execute(new SetGuidesCommand(CurrentDocument, guides, description));
+        StatusText = description;
     }
 
     partial void OnHasLoadedRigChanged(bool value)
@@ -1416,6 +1451,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             CurrentDocument = doc;
             CurrentRigState = new RigState(doc);
             HasLoadedRig = true;
+            if (doc.Guides.Count > 0) ShowRulers = true; // saved guides must not look lost
+            UpdatePlateOutlineFits();
 
             var meta = doc.UeMetadata;
             ActiveAssetTitle = meta?.DisplayName ?? doc.Header.Version;
@@ -1709,7 +1746,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ShowBones = ShowBones,
             ShowMeshWireframe = ShowMeshWireframe,
             ShowClippingMasks = ShowClippingMasks,
-            ShowNameplateFrame = ShowNameplateFrame,
+            ShowNameplateFrame = ShowNameplateFrame && PlateOutlineFits,
             UseClipping = UseClipping,
             DisableConstraints = DisableConstraints,
             SilhouetteMode = SilhouetteMode,

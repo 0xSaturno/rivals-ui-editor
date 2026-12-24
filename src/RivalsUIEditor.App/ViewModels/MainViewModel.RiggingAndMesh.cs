@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>In Rig mode these tools work on the picked image itself. Everywhere else only a bone can be edited.</summary>
-    public bool PicksImages => IsRigMode && ActiveTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.EditMesh;
+    public bool PicksImages => IsRigMode && ActiveTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.EditMesh or ViewportTool.Measure;
 
     /// <summary>Lets go of the bone so the image can be edited alone, or takes the bone that drives it where only bones can be edited.</summary>
     private void TargetSelectedImage()

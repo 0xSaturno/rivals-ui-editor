@@ -58,6 +58,7 @@ public partial class MainWindow : KariWindow
             if (_vm == null) return;
             Dispatcher.UIThread.Post(() => _vm.UpdateFrameMetrics(metrics, zoom, fps), DispatcherPriority.Background);
         };
+        ViewportControl.GuidesChanged += (guides, what) => _vm?.SetGuides(guides, what);
         ViewportControl.BonePicked += idx => _vm?.SelectBoneFromViewport(idx);
         ViewportControl.SlotPicked += idx => _vm?.SelectSlotFromViewport(idx);
         ViewportControl.ImagesDragged += (move, action, ended) => _vm?.MoveSelectedImages(move, action, ended);
@@ -1978,6 +1979,14 @@ public partial class MainWindow : KariWindow
                 case Key.Delete when _vm.IsAnimateMode:
                     if (TimelineControl.DeleteSelectedKey() > 0)
                         e.Handled = true;
+                    return;
+                case Key.T:
+                    _vm.ActiveTool = ViewportTool.Measure;
+                    e.Handled = true;
+                    return;
+                case Key.R:
+                    _vm.ShowRulers = !_vm.ShowRulers;
+                    e.Handled = true;
                     return;
                 case Key.F3:
                     _vm.ShowHudStats = !_vm.ShowHudStats;

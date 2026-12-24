@@ -4,6 +4,7 @@ using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
@@ -39,7 +40,8 @@ public enum ViewportTool
     Shear,
     EditMesh,
     Weights,
-    CreateBone
+    CreateBone,
+    Measure
 }
 
 public enum TransformSpace
@@ -56,7 +58,7 @@ public enum ViewportCompareMode
     OnionDiff
 }
 
-public sealed class NameplateViewportControl : Control
+public sealed partial class NameplateViewportControl : Control
 {
     private enum GizmoHandle
     {
@@ -252,8 +254,11 @@ public sealed class NameplateViewportControl : Control
 
     public void SetRigState(RigState? state, bool zoomToFit = true)
     {
+        if (state?.Document != _rigState?.Document) _tape = null;
+        (_tapeEnd, _tapeAt) = (-1, null);
         _rigState = state;
         _imageDrag = null;
+        _guideDrag = null;
         _isDraggingGizmo = false;
         _isDraggingMultiLayers = false;
         _multiDragTargets = null;
@@ -479,7 +484,9 @@ public sealed class NameplateViewportControl : Control
     public void UpdateAuthoringState(EditorMode mode, ViewportTool tool, TransformSpace space)
     {
         _editorMode = mode;
+        bool toolChanged = _activeTool != tool;
         _activeTool = tool;
+        if (toolChanged) (Cursor, _tapeAt) = (ToolCursor, null);
         _transformSpace = space;
         UpdateHoveredSlot();
         InvalidateVisual();
@@ -831,6 +838,8 @@ public sealed class NameplateViewportControl : Control
         var props = pt.Properties;
         var pos = pt.Position;
 
+        if (props.IsLeftButtonPressed && (PressRulers(e, pos) || PressTapeClose(e, pos))) return;
+
         if (e.ClickCount == 2 && props.IsLeftButtonPressed && (IsReadOnlyPreview || _activeTool == ViewportTool.Select))
         {
             // Don't zoom-to-fit if double-clicking directly on an editable widget text field
@@ -887,6 +896,12 @@ public sealed class NameplateViewportControl : Control
                     e.Handled = true;
                     return;
                 }
+            }
+
+            if (_activeTool == ViewportTool.Measure)
+            {
+                PressTape(e, pos);
+                return;
             }
 
             // 0A. Phase 4: Create Bone tool (Rig Mode)
@@ -1256,6 +1271,7 @@ public sealed class NameplateViewportControl : Control
         _dragStartAngleDeg = MathF.Atan2(wy - bone.WorldY, wx - bone.WorldX) * (180f / MathF.PI);
 
         GetGizmoAxesWorld(bone, out _dragAxisX_WX, out _dragAxisX_WY, out _dragAxisY_WX, out _dragAxisY_WY);
+        BeginSnap(bone.WorldX, bone.WorldY, image != null ? null : new[] { boneIndex });
 
         if (image != null)
         {
@@ -1336,6 +1352,7 @@ public sealed class NameplateViewportControl : Control
         _dragStartAngleDeg = MathF.Atan2(wy - medianWy, wx - medianWx) * (180f / MathF.PI);
         _dragAxisX_WX = 1f; _dragAxisX_WY = 0f;
         _dragAxisY_WX = 0f; _dragAxisY_WY = 1f;
+        BeginSnap(medianWx, medianWy, targetBones);
         _dragHudText = $"Median · {_selectedSlotIndices.Length} layers";
         InvalidateVisual();
     }
@@ -1354,6 +1371,7 @@ public sealed class NameplateViewportControl : Control
         {
             if (_activeHandle == GizmoHandle.AxisX) dwy = 0f;
             else if (_activeHandle == GizmoHandle.AxisY) dwx = 0f;
+            (dwx, dwy) = SnapMove(dwx, dwy, fineSnap);
             if (fineSnap)
             {
                 dwx = MathF.Round(dwx);
@@ -1435,6 +1453,23 @@ public sealed class NameplateViewportControl : Control
         base.OnPointerMoved(e);
         var pos = e.GetPosition(this);
         _lastHoverPointer = pos;
+        _dragKeys = e.KeyModifiers;
+        _tapeAt = null;
+        if (RulersActive) RequestDeferredRedraw(); // the rulers mark the mouse
+
+        if (_guideDrag != null)
+        {
+            MoveGuide(pos);
+            e.Handled = true;
+            return;
+        }
+
+        if (_tapeEnd >= 0)
+        {
+            MoveTape(pos);
+            e.Handled = true;
+            return;
+        }
 
         if (_isDraggingCompareSplit && Bounds.Width > 20)
         {
@@ -1535,6 +1570,7 @@ public sealed class NameplateViewportControl : Control
                     dwy = _dragAxisY_WY * proj;
                 }
 
+                (dwx, dwy) = SnapMove(dwx, dwy, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
                 float tx = _dragStartPivotWorldX + dwx;
                 float ty = _dragStartPivotWorldY + dwy;
                 if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
@@ -1590,6 +1626,12 @@ public sealed class NameplateViewportControl : Control
             return;
         }
 
+        if (HoverRulers(pos)) return;
+        if (_activeTool == ViewportTool.Measure)
+        {
+            HoverTape(pos);
+            return;
+        }
         UpdateHoveredSlot();
 
         if (_activeTool == ViewportTool.Weights)
@@ -1630,6 +1672,8 @@ public sealed class NameplateViewportControl : Control
                 dwx = _dragAxisY_WX * proj;
                 dwy = _dragAxisY_WY * proj;
             }
+
+            (dwx, dwy) = SnapMove(dwx, dwy, fineSnap);
 
             // Convert world delta to parent-local delta via inverse parent 2x2 matrix
             float det = _dragParentA * _dragParentD - _dragParentB * _dragParentC;
@@ -1727,6 +1771,25 @@ public sealed class NameplateViewportControl : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        _dragKeys = e.KeyModifiers;
+        if (_guideDrag != null)
+        {
+            MoveGuide(e.GetPosition(this));
+            ReleaseGuide();
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (_tapeEnd >= 0)
+        {
+            MoveTape(e.GetPosition(this));
+            ReleaseTape();
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
+
         if (_isCreatingBone && _rigState != null)
         {
             _isCreatingBone = false;
@@ -1910,6 +1973,8 @@ public sealed class NameplateViewportControl : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        _tapeAt = null;
+        if (RulersActive) RequestDeferredRedraw();
         SetHoveredSlot(-1);
         if (_hoveredWidgetField != NameplateWidgetTextField.None)
         {
@@ -1966,6 +2031,7 @@ public sealed class NameplateViewportControl : Control
         _cameraY = my - (my - _cameraY) * ratio;
 
         CameraChanged?.Invoke();
+        FollowTape();
         RequestDeferredRedraw();
         e.Handled = true;
     }
@@ -2063,6 +2129,8 @@ public sealed class NameplateViewportControl : Control
             !IsReadOnlyPreview && _isDraggingMultiLayers,
             _multiDragLivePivotX, _multiDragLivePivotY,
             OnMetricsUpdated));
+        DrawRulers(context);
+        DrawTape(context);
     }
 
     private void OnMetricsUpdated(RenderMetrics metrics)
@@ -2086,6 +2154,11 @@ public sealed class NameplateViewportControl : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        if (e.Root is Interactive window)
+        {
+            window.RemoveHandler(KeyDownEvent, OnTapeKey);
+            window.RemoveHandler(KeyUpEvent, OnTapeKey);
+        }
         _renderer.Dispose();
         _vanillaRenderer.Dispose();
         foreach (var l in _compositeLayers) l.Renderer.Dispose();
@@ -2561,7 +2634,7 @@ public sealed class NameplateViewportControl : Control
                 canvas.DrawCircle(ox, oy, 5f, pivotStroke);
             }
 
-            if (_tool is ViewportTool.Select or ViewportTool.EditMesh or ViewportTool.Weights or ViewportTool.CreateBone)
+            if (_tool is ViewportTool.Select or ViewportTool.EditMesh or ViewportTool.Weights or ViewportTool.CreateBone or ViewportTool.Measure)
             {
                 if (isMulti)
                 {

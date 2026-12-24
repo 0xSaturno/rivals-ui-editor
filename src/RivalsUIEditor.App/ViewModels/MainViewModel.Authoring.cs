@@ -62,7 +62,6 @@ public sealed partial class MainViewModel
 
     public EditorMode CurrentEditorMode => IsRigMode ? EditorMode.Rig : EditorMode.Animate;
     public TransformSpace CurrentTransformSpace => (TransformSpace)Math.Clamp(SelectedSpaceIndex, 0, 2);
-    public string ModeButtonLabel => IsRigMode ? "RIG · Setup pose" : "ANIMATE";
     public bool IsAnimateMode => !IsRigMode;
     public bool ShowAutoIkParameters => IsAnimateMode && AutoIkEnabled;
 
@@ -71,6 +70,7 @@ public sealed partial class MainViewModel
     public bool IsRotateTool => ActiveTool == ViewportTool.Rotate;
     public bool IsScaleTool => ActiveTool == ViewportTool.Scale;
     public bool IsShearTool => ActiveTool == ViewportTool.Shear;
+    public bool IsMeasureTool => ActiveTool == ViewportTool.Measure;
 
     // =========================================================================
     // Numeric Transform Bar (Selected Bone)
@@ -255,9 +255,9 @@ public sealed partial class MainViewModel
     {
         ClearRigLiveDragBaseline(restore: true);
         if (SelectedBone == null) TargetSelectedImage();
-        OnPropertyChanged(nameof(ModeButtonLabel));
         OnPropertyChanged(nameof(IsAnimateMode));
         OnPropertyChanged(nameof(ShowAutoIkParameters));
+        UpdatePlateOutlineFits();
         _uncommittedAnimatePoses.Clear();
         if (value)
         {
@@ -281,6 +281,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsRotateTool));
         OnPropertyChanged(nameof(IsScaleTool));
         OnPropertyChanged(nameof(IsShearTool));
+        OnPropertyChanged(nameof(IsMeasureTool));
+        if (value == ViewportTool.Measure) StatusText = "Drag to measure. Hold Alt to snap to layers, Shift for 45° steps. Drag an end to adjust it. The line stays until you click its ×.";
         if (SelectedBone == null) TargetSelectedImage();
         NotifyMeshAndWeightToolFlags();
         if (value is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear or ViewportTool.CreateBone && !ShowBones)

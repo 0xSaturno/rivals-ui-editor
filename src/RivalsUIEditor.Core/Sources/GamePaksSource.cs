@@ -951,6 +951,17 @@ public sealed class GamePaksSource : INameplateAssetSource
         return ItemQuality.None;
     }
 
+    /// <summary>True for assets the game shows on a nameplate, not for emotes, pendants, shop art and event scenes. A file without a game path counts as a nameplate.</summary>
+    public static bool IsNameplate(UeBundleMetadata? meta)
+    {
+        string path = meta?.SkeletonPackage ?? string.Empty;
+        int slash = path.LastIndexOf('/');
+        if (slash < 0 || path.Contains("/SpineAnimation/Custom/", StringComparison.OrdinalIgnoreCase)) return true; // Custom: made here from the template
+        string name = path[(slash + 1)..];
+        string type = ClassifyAndNameAsset(path[..slash], path, name, new GameCatalogMetadata()).AssetType;
+        return type == "Nameplates" || type == "Activity" && EightDigitItemRegex.IsMatch(name); // an event can bring its own nameplate, named by item number
+    }
+
     private static ClassifiedAsset ClassifyAndNameAsset(
         string dirPath,
         string skelPath,

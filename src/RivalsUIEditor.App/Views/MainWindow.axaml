@@ -634,6 +634,12 @@
                 <TextBlock Text="Shear" />
               </StackPanel>
             </Button>
+            <Button Classes="iconTool" Classes.active="{Binding IsMeasureTool}" Command="{Binding SetToolCommand}" CommandParameter="Measure" ToolTip.Tip="Measure Distance and Angle (T)">
+              <StackPanel Spacing="3">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.Measure}" />
+                <TextBlock Text="Measure" />
+              </StackPanel>
+            </Button>
 
             <Border Height="1" Background="#28FFFFFF" Margin="3,4" />
 
@@ -779,10 +785,10 @@
 
             <!-- Live SkiaSharp Viewport Canvas + Floating Icon Overlays -->
             <Grid Grid.Row="0">
-              <controls:NameplateViewportControl x:Name="ViewportControl" />
+              <controls:NameplateViewportControl x:Name="ViewportControl" ShowRulers="{Binding ShowRulers}" PlateOutlineFits="{Binding PlateOutlineFits}" />
 
               <!-- Floating Top-Right Viewport Overlay Bar (Crisp Icons) -->
-              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="{Binding ViewportOverlayMargin}"
                       Background="#D4151923" BorderBrush="#30FFFFFF" BorderThickness="1"
                       CornerRadius="8" Padding="4,3">
                 <StackPanel Orientation="Horizontal" Spacing="2">
@@ -805,8 +811,11 @@
                   <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding UseClipping}" ToolTip.Tip="Clipping Masks">
                     <PathIcon Classes="sm" Data="{StaticResource Icon.ClipMask}" />
                   </ToggleButton>
-                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowNameplateFrame}" ToolTip.Tip="Safe Frame &amp; Cutout Guide">
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowNameplateFrame}" IsEnabled="{Binding PlateOutlineFits}" ToolTip.Tip="{Binding NameplateFrameTip}" ToolTip.ShowOnDisabled="True">
                     <PathIcon Classes="sm" Data="{StaticResource Icon.SafeFrame}" />
+                  </ToggleButton>
+                  <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding ShowRulers}" ToolTip.Tip="Rulers, Guides &amp; Snapping (R)">
+                    <PathIcon Classes="sm" Data="{StaticResource Icon.Rulers}" />
                   </ToggleButton>
                   <ToggleButton Classes="iconTool" Width="28" Height="26" IsChecked="{Binding GhostingEnabled}" ToolTip.Tip="Ghosting / Onion Skinning">
                     <PathIcon Classes="sm" Data="{StaticResource Icon.Ghost}" />
@@ -832,12 +841,12 @@
                 </StackPanel>
               </Border>
 
-              <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Spacing="6">
-              <!-- Mode label: the same bone sits somewhere else in the setup pose than at frame 0 -->
-              <Border HorizontalAlignment="Left" IsHitTestVisible="False"
+              <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding ViewportOverlayMargin}" Spacing="6">
+              <!-- Rig mode label: the same bone sits somewhere else in the setup pose than at frame 0 -->
+              <Border HorizontalAlignment="Left" IsHitTestVisible="False" IsVisible="{Binding IsRigMode}"
                       Background="#D4151923" BorderBrush="#30FFFFFF" BorderThickness="1"
                       CornerRadius="8" Padding="10,5">
-                <TextBlock Text="{Binding ModeButtonLabel}" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                <TextBlock Text="RIG · Setup pose" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" />
               </Border>
 
               <!-- Floating 3D Multi-Layer Composite Control (Shown when a 3D nameplate is loaded) -->
@@ -874,7 +883,7 @@
               </StackPanel>
 
               <!-- Floating Bottom-Left Live HUD Metrics (Optional, toggle via dock or F3) -->
-              <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10"
+              <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="{Binding ViewportOverlayMargin}"
                       Background="#C412151C" BorderBrush="#28FFFFFF" BorderThickness="1"
                       CornerRadius="6" Padding="10,4" IsVisible="{Binding ShowViewportHudOverlay}">
                 <TextBlock Text="{Binding HudStatsText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="#CBD5E1" />

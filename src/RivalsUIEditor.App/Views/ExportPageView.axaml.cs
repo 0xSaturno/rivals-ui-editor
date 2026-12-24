@@ -85,7 +85,9 @@ public partial class ExportPageView : UserControl
     private TitleQuality _widgetTitleQuality = TitleQuality.Purple;
     private string _widgetFrameId = string.Empty;
 
-    public bool ExportWithWidgetEnabled => ExportApplyWidgetCheck?.IsChecked ?? false;
+    // Both are switched off for assets that are no nameplate, and keep their check mark for the next one that is.
+    public bool ExportWithWidgetEnabled => ExportApplyWidgetCheck is { IsChecked: true, IsEnabled: true };
+    private bool ShowsWidget => PreviewWidgetToggle is { IsChecked: true, IsEnabled: true };
 
     public event Action? QuickExportAnimatedGifRequested;
     public event Action? QuickExportPngSequenceRequested;
@@ -189,7 +191,7 @@ public partial class ExportPageView : UserControl
         ExportViewport.InvalidateWidgetPlacement();
         PushWidgetStateToViewport();
 
-        if (PreviewWidgetToggle?.IsChecked ?? false)
+        if (ShowsWidget)
             _ = EnsureWidgetAssetsLoadedAsync();
 
         if (docChanged)
@@ -260,7 +262,7 @@ public partial class ExportPageView : UserControl
     public void TickWidgetAnimation(double deltaSeconds)
     {
         if (!_isActive || _isGifBakeMonitorMode) return;
-        if (!(PreviewWidgetToggle?.IsChecked ?? false)) return;
+        if (!ShowsWidget) return;
 
         bool hasDynamicFrame = _widgetLoader.ActiveFrame is { Descriptor.IsDynamic: true };
         bool hasAnimatedTitle = _widgetTitleQuality == TitleQuality.Orange && !string.IsNullOrEmpty(_widgetTitle);
@@ -345,8 +347,11 @@ public partial class ExportPageView : UserControl
     private void ApplyPreviewViewportOptions()
     {
         if (!_initialized || ExportViewport == null) return;
-        bool clipToCutout = PreviewCutoutClipToggle?.IsChecked ?? true;
-        bool showSafeFrame = PreviewSafeFrameToggle?.IsChecked ?? true;
+        bool isNameplate = GamePaksSource.IsNameplate(_vm?.CurrentDocument?.UeMetadata);
+        PreviewCutoutClipToggle.IsEnabled = PreviewSafeFrameToggle.IsEnabled = PreviewWidgetToggle.IsEnabled = ExportApplyWidgetCheck.IsEnabled = isNameplate;
+        WidgetControlBar.IsVisible = ShowsWidget;
+        bool clipToCutout = isNameplate && (PreviewCutoutClipToggle.IsChecked ?? true);
+        bool showSafeFrame = isNameplate && (PreviewSafeFrameToggle.IsChecked ?? true);
         bool useClip = PreviewClipToggle?.IsChecked ?? true;
         var bg = (PreviewBgCombo?.SelectedIndex ?? 1) switch
         {
@@ -412,7 +417,6 @@ public partial class ExportPageView : UserControl
             _widgetFrameId = s.WidgetFrameId ?? string.Empty;
 
             if (PreviewWidgetToggle != null) PreviewWidgetToggle.IsChecked = s.WidgetPreviewEnabled;
-            if (WidgetControlBar != null) WidgetControlBar.IsVisible = s.WidgetPreviewEnabled;
             if (WidgetQualityCombo != null) WidgetQualityCombo.SelectedIndex = (int)_widgetTitleQuality;
             if (WidgetIsSelfToggle != null) WidgetIsSelfToggle.IsChecked = _widgetIsSelf;
             if (WidgetIsSelfLabel != null) WidgetIsSelfLabel.Text = _widgetIsSelf ? "Self" : "Other";
@@ -443,9 +447,8 @@ public partial class ExportPageView : UserControl
     private void PushWidgetStateToViewport()
     {
         if (!_initialized || ExportViewport == null) return;
-        bool enabled = PreviewWidgetToggle?.IsChecked ?? false;
         ExportViewport.SetWidgetPreview(
-            enabled,
+            ShowsWidget,
             BuildCurrentWidgetState(),
             _widgetLoader.CommonAssets,
             _vm?.HasCompositeGroup ?? false,

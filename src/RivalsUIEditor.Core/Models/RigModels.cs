@@ -787,6 +787,9 @@ public sealed class AnimationData
     }
 }
 
+/// <summary>A line dragged out of the editor's rulers. Position is a world X when vertical, else a world Y.</summary>
+public readonly record struct RulerGuide(bool IsVertical, float Position);
+
 public sealed class RigDocument
 {
     public RigHeader Header { get; set; } = new();
@@ -809,6 +812,8 @@ public sealed class RigDocument
     public List<GifMediaClip> MediaClips { get; } = new();
     /// <summary>Non-destructive motion preset adjustment layers, applied on top of keyframes.</summary>
     public List<MotionLayer> MotionLayers { get; } = new();
+    /// <summary>Ruler guides. Saved in the project, never exported.</summary>
+    public IReadOnlyList<RulerGuide> Guides { get; set; } = Array.Empty<RulerGuide>();
 
     // Composition Work Area / Export Region (After Effects / Premiere style loop & export bounds)
     public bool WorkAreaEnabled { get; set; }
