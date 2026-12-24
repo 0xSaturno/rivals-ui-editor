@@ -19,8 +19,8 @@
     <!-- TOP APPLICATION BAR                                                 -->
     <!-- =================================================================== -->
     <Border DockPanel.Dock="Top"
-            Background="#161922"
-            BorderBrush="#252B3B"
+            Background="{DynamicResource KariSurface2}"
+            BorderBrush="{DynamicResource KariBorderSubtle}"
             BorderThickness="0,0,0,1"
             Padding="12,6">
       <Grid ColumnDefinitions="Auto,*,Auto" Height="30">
@@ -156,8 +156,8 @@
     <!-- BOTTOM STATUS BAR                                                   -->
     <!-- =================================================================== -->
     <Border DockPanel.Dock="Bottom"
-            Background="#13161E"
-            BorderBrush="#252B3B"
+            Background="{DynamicResource KariTitleBarBg}"
+            BorderBrush="{DynamicResource KariBorderSubtle}"
             BorderThickness="0,1,0,0"
             Padding="12,4">
       <Grid ColumnDefinitions="Auto,*">
@@ -178,8 +178,8 @@
       <!-- VIEW 0: EXPLORER -->
       <DockPanel x:Name="ExplorerViewPanel" IsVisible="{Binding IsExplorerView}">
         <Border DockPanel.Dock="Top" Padding="14,10,14,8"
-                Background="#181C26"
-                BorderBrush="#252B3B"
+                Background="{DynamicResource KariSurface2}"
+                BorderBrush="{DynamicResource KariBorderSubtle}"
                 BorderThickness="0,0,0,1">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="Auto,320,*,Auto" MinHeight="32">
@@ -265,7 +265,7 @@
                         <Panel Width="92" Height="92" HorizontalAlignment="Center">
                           <Border Classes="heroIconClip"
                                   CornerRadius="10"
-                                  Background="#10131B"
+                                  Background="{DynamicResource KariSurface0}"
                                   ClipToBounds="True">
                             <Panel>
                               <Image Source="{Binding Icon}"
@@ -281,7 +281,7 @@
                                         IsVisible="{Binding IsNonHeroGroup}" />
                               <PathIcon Width="32" Height="32"
                                         Data="{StaticResource Icon.Silhouette}"
-                                        Foreground="#64748B"
+                                        Foreground="{DynamicResource KariTextPlaceholder}"
                                         IsVisible="{Binding IsHeroFallback}" />
                             </Panel>
                           </Border>
@@ -322,7 +322,7 @@
                 </StackPanel>
               </Button>
 
-              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding ShowExplorerQualityChips}" />
+              <Border Width="1" Height="16" Background="{DynamicResource KariDivider}" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding ShowExplorerQualityChips}" />
 
               <!-- Spine-specific Category Chips -->
               <Button Classes="overlayChip" Classes.active="{Binding IsTypeNameplates}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Nameplates" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
@@ -338,7 +338,7 @@
                 <TextBlock Text="Pendants" FontSize="11.5" />
               </Button>
 
-              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding IsExplorerSpineMode}" />
+              <Border Width="1" Height="16" Background="{DynamicResource KariDivider}" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding IsExplorerSpineMode}" />
 
               <Button Classes="overlayChip" Classes.active="{Binding IsTypeActivity}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Activity" IsVisible="{Binding IsExplorerSpineMode}" Margin="0,0,4,0">
                 <TextBlock Text="Activity" FontSize="11.5" />
@@ -353,7 +353,7 @@
                 </StackPanel>
               </Button>
 
-              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding IsExplorerSpineMode}" />
+              <Border Width="1" Height="16" Background="{DynamicResource KariDivider}" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding IsExplorerSpineMode}" />
 
               <!-- Sprays & Emojis Animation Type Chips -->
               <Button Classes="overlayChip" Classes.active="{Binding IsTypeStatic}" Command="{Binding SetAssetTypeFilterCommand}" CommandParameter="Static" IsVisible="{Binding ShowUiAnimatedTypeChips}" Margin="0,0,4,0">
@@ -366,7 +366,7 @@
                 </StackPanel>
               </Button>
 
-              <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding ShowUiAnimatedTypeChips}" />
+              <Border Width="1" Height="16" Background="{DynamicResource KariDivider}" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding ShowUiAnimatedTypeChips}" />
 
               <!-- Quality Filter Chips (click active chip again to show all) -->
               <Button Classes="overlayChip" Classes.active="{Binding IsQualityBlue}" Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Blue" IsVisible="{Binding ShowExplorerQualityChips}" Margin="0,0,4,0">
@@ -420,10 +420,10 @@
                     </ContextMenu>
                   </Button.ContextMenu>
                   <Grid RowDefinitions="*,Auto">
-                    <Border Grid.Row="0" Background="#12151D" CornerRadius="9,9,0,0" ClipToBounds="True">
+                    <Border Grid.Row="0" Background="{DynamicResource KariTitleBarBg}" CornerRadius="9,9,0,0" ClipToBounds="True">
                       <Panel>
                         <Image Classes.fresh="{Binding IsThumbnailFresh}" Source="{Binding Thumbnail}" Stretch="Uniform" Margin="6" IsVisible="{Binding HasThumbnail}" />
-                        <PathIcon Width="26" Height="26" Data="{StaticResource Icon.Image}" Foreground="#334155" IsVisible="{Binding !HasThumbnail}" />
+                        <PathIcon Width="26" Height="26" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariMenuSeparator}" IsVisible="{Binding !HasThumbnail}" />
                         <!-- Favorite Star Pin Button (Top-Left) -->
                         <Button Classes="favoriteStarBtn"
                                 Click="OnUiTextureCardStarClick"
@@ -432,10 +432,10 @@
                                 ToolTip.Tip="Toggle Favorite">
                           <Panel>
                             <PathIcon Classes="xs" Data="{StaticResource Icon.Star}" Foreground="#FBBF24" IsVisible="{Binding IsFavorite}" />
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.StarOutline}" Foreground="#94A3B8" IsVisible="{Binding !IsFavorite}" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.StarOutline}" Foreground="{DynamicResource KariTextMuted}" IsVisible="{Binding !IsFavorite}" />
                           </Panel>
                         </Button>
-                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Background="#B8111827" CornerRadius="4" Padding="6,2">
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Background="{DynamicResource EditorImageBadge}" CornerRadius="4" Padding="6,2">
                           <TextBlock Text="{Binding KindBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccent}" />
                         </Border>
                         <!-- Slanted Colored Quality Bar (matching Spine cards & in-game img_item_qualitybg) -->
@@ -455,9 +455,9 @@
                       </Panel>
                     </Border>
                     <StackPanel Grid.Row="1" Margin="10,6,10,6" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource KariTextPrimary}" TextTrimming="CharacterEllipsis" />
                       <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="{Binding Subtitle}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="{Binding Subtitle}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextPlaceholder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         <Panel Grid.Column="1" Width="13" Height="13" Margin="6,0,0,0"
                                VerticalAlignment="Center"
                                IsVisible="{Binding HasQuality}"
@@ -508,11 +508,11 @@
                     </ContextMenu>
                   </Button.ContextMenu>
                   <Grid RowDefinitions="126,*">
-                    <Border Grid.Row="0" Background="#12151D" CornerRadius="9,9,0,0" ClipToBounds="True">
+                    <Border Grid.Row="0" Background="{DynamicResource KariTitleBarBg}" CornerRadius="9,9,0,0" ClipToBounds="True">
                       <Grid>
                         <Image Classes.fresh="{Binding IsThumbnailFresh}" Source="{Binding Thumbnail}" Stretch="Uniform" Margin="4" />
                         <TextBlock Text="Rendering preview..."
-                                   FontSize="11" Opacity="0.5"
+                                   FontSize="11" Foreground="{DynamicResource KariTextMuted}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    IsVisible="{Binding IsLoadingThumbnail}" />
                         <!-- Favorite Star Pin Button (Top-Left) -->
@@ -523,12 +523,12 @@
                                 ToolTip.Tip="Toggle Favorite">
                           <Panel>
                             <PathIcon Classes="xs" Data="{StaticResource Icon.Star}" Foreground="#FBBF24" IsVisible="{Binding IsFavorite}" />
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.StarOutline}" Foreground="#94A3B8" IsVisible="{Binding !IsFavorite}" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.StarOutline}" Foreground="{DynamicResource KariTextMuted}" IsVisible="{Binding !IsFavorite}" />
                           </Panel>
                         </Button>
                         <!-- Category / 3D Badge (Top-Right) -->
                         <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
-                                Background="#B8111827" CornerRadius="4" Padding="6,2">
+                                Background="{DynamicResource EditorImageBadge}" CornerRadius="4" Padding="6,2">
                           <TextBlock Text="{Binding SourceBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccent}" />
                         </Border>
                         <!-- Slanted Colored Quality Bar (Bottom of thumbnail INNER box, matching img_item_qualitybg) -->
@@ -589,8 +589,8 @@
         <Border Grid.Column="0"
                 Width="64"
                 IsVisible="{Binding HasLoadedRig}"
-                Background="#171B24"
-                BorderBrush="#252B3B"
+                Background="{DynamicResource KariSurface2}"
+                BorderBrush="{DynamicResource KariBorderSubtle}"
                 BorderThickness="0,0,1,0"
                 Padding="5,8">
           <StackPanel Spacing="3" HorizontalAlignment="Center">
@@ -711,8 +711,8 @@
           <!-- Slim Adobe-Style Scrubbable Numeric Transform Bar -->
           <Border DockPanel.Dock="Top"
                   IsVisible="{Binding HasLoadedRig}"
-                  Background="#191D28"
-                  BorderBrush="#252B3B"
+                  Background="{DynamicResource KariPopupBg}"
+                  BorderBrush="{DynamicResource KariBorderSubtle}"
                   BorderThickness="0,0,0,1"
                   Padding="10,5">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -731,20 +731,20 @@
 
                 <!-- Translate Key Dot + X/Y Scrub Boxes -->
                 <Button Command="{Binding KeyBoneChannelCommand}" CommandParameter="Translate" IsVisible="{Binding IsAnimateMode}" Padding="3" Background="Transparent" ToolTip.Tip="Key Translate">
-                  <Ellipse Width="8" Height="8" Fill="{Binding TransDotBrush}" />
+                  <controls:KeyframeDot State="{Binding TransDotState}" />
                 </Button>
                 <kari:ScrubNumberBox Label="X" LabelAccent="#F87171" Value="{Binding BoneX}" Step="1" FormatString="0.#" Width="70" />
                 <kari:ScrubNumberBox Label="Y" LabelAccent="#4ADE80" Value="{Binding BoneY}" Step="1" FormatString="0.#" Width="70" />
 
                 <!-- Rotate Key Dot + Angle Scrub Box -->
                 <Button Command="{Binding KeyBoneChannelCommand}" CommandParameter="Rotate" IsVisible="{Binding IsAnimateMode}" Padding="3" Background="Transparent" ToolTip.Tip="Key Rotate">
-                  <Ellipse Width="8" Height="8" Fill="{Binding RotDotBrush}" />
+                  <controls:KeyframeDot State="{Binding RotDotState}" />
                 </Button>
                 <kari:ScrubNumberBox Label="R" LabelAccent="{DynamicResource KariAccent}" Value="{Binding BoneRotation}" Step="1" FormatString="0.#" Suffix="°" Width="72" />
 
                 <!-- Scale Key Dot + SX/SY Scrub Boxes + Flip Icon Buttons -->
                 <Button Command="{Binding KeyBoneChannelCommand}" CommandParameter="Scale" IsVisible="{Binding IsAnimateMode}" Padding="3" Background="Transparent" ToolTip.Tip="Key Scale">
-                  <Ellipse Width="8" Height="8" Fill="{Binding ScaleDotBrush}" />
+                  <controls:KeyframeDot State="{Binding ScaleDotState}" />
                 </Button>
                 <kari:ScrubNumberBox Label="SX" LabelAccent="#FBBF24" Value="{Binding BoneScaleX}" Step="0.05" FormatString="0.##" Width="68" />
                 <kari:ScrubNumberBox Label="SY" LabelAccent="#FBBF24" Value="{Binding BoneScaleY}" Step="0.05" FormatString="0.##" Width="68" />
@@ -759,7 +759,7 @@
 
               <!-- Smart Auto-IK Chain Pose Parameters (Visible when Auto-IK is enabled in Animate Mode) -->
               <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="10,1,0,1" IsVisible="{Binding ShowAutoIkParameters}">
-                <Border Width="1" Height="16" Background="#2C3347" VerticalAlignment="Center" Margin="0,0,3,0" />
+                <Border Width="1" Height="16" Background="{DynamicResource KariDivider}" VerticalAlignment="Center" Margin="0,0,3,0" />
                 <kari:ScrubNumberBox Label="Depth"
                                          LabelAccent="#A78BFA"
                                          Value="{Binding AutoIkChainLength}"
@@ -792,7 +792,7 @@
 
               <!-- Floating Top-Right Viewport Overlay Bar (Crisp Icons) -->
               <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="{Binding ViewportOverlayMargin}"
-                      Background="#D4151923" BorderBrush="#30FFFFFF" BorderThickness="1"
+                      Background="{DynamicResource EditorGlass}" BorderBrush="#30FFFFFF" BorderThickness="1"
                       CornerRadius="8" Padding="4,3">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button Classes="iconTool" Width="28" Height="26" Click="OnZoomFitClick" ToolTip.Tip="Zoom to Fit (Ctrl+Shift+F)">
@@ -847,15 +847,15 @@
               <DockPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding ViewportOverlayMargin}">
               <!-- Rig mode label: the same bone sits somewhere else in the setup pose than at frame 0 -->
               <Border DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Left" IsHitTestVisible="False" IsVisible="{Binding IsRigMode}"
-                      Background="#D4151923" BorderBrush="#30FFFFFF" BorderThickness="1"
+                      Background="{DynamicResource EditorGlass}" BorderBrush="#30FFFFFF" BorderThickness="1"
                       CornerRadius="8" Padding="10,5">
-                <TextBlock Text="RIG · Setup pose" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                <TextBlock Text="RIG · Setup pose" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource KariTextSecondary}" />
               </Border>
 
               <!-- Floating 3D Multi-Layer Composite Control (Shown when a 3D nameplate is loaded) -->
               <Border DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Left"
                       IsVisible="{Binding HasCompositeGroup}"
-                      Background="#DC151923" BorderBrush="#66A78BFA" BorderThickness="1"
+                      Background="{DynamicResource EditorGlass}" BorderBrush="#66A78BFA" BorderThickness="1"
                       CornerRadius="8" Padding="9,7" MaxWidth="270">
                 <StackPanel Spacing="5">
                   <Grid ColumnDefinitions="Auto,*,Auto">
@@ -887,7 +887,7 @@
               <!-- Undo history: stays open while you work, click a step to go there -->
               <Border HorizontalAlignment="Left" VerticalAlignment="Top" Width="230" MaxHeight="340"
                       IsVisible="{Binding ShowHistory}"
-                      Background="#F0151923" BorderBrush="#30FFFFFF" BorderThickness="1"
+                      Background="{DynamicResource KariToastBg}" BorderBrush="#30FFFFFF" BorderThickness="1"
                       CornerRadius="8" Padding="6">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Text="History" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource KariTextMuted}" Margin="6,2,0,6" />
@@ -910,9 +910,9 @@
 
               <!-- Floating Bottom-Left Live HUD Metrics (Optional, toggle via dock or Shift+F3) -->
               <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="{Binding ViewportOverlayMargin}"
-                      Background="#C412151C" BorderBrush="#28FFFFFF" BorderThickness="1"
+                      Background="{DynamicResource EditorGlass}" BorderBrush="#28FFFFFF" BorderThickness="1"
                       CornerRadius="6" Padding="10,4" IsVisible="{Binding ShowViewportHudOverlay}">
-                <TextBlock Text="{Binding HudStatsText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="#CBD5E1" />
+                <TextBlock Text="{Binding HudStatsText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariTextSecondary}" />
               </Border>
 
               <!-- Drag-and-Drop PNG Layer Overlay -->
@@ -921,17 +921,17 @@
                       IsHitTestVisible="False"
                       Margin="10"
                       CornerRadius="10"
-                      Background="#CC0E1524"
+                      Background="{DynamicResource EditorNotice}"
                       BorderBrush="{DynamicResource KariAccent}"
                       BorderThickness="2">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                   <PathIcon Width="28" Height="28" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" HorizontalAlignment="Center" />
                   <TextBlock x:Name="SpineViewportDropLabel"
                              Text="Drop PNG to add layer"
-                             FontSize="13" FontWeight="SemiBold" Foreground="#F1F5F9"
+                             FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource KariTextBright}"
                              HorizontalAlignment="Center" />
                   <TextBlock Text="Each image becomes a new layer with its own bone"
-                             FontSize="11" Foreground="#94A3B8"
+                             FontSize="11" Foreground="{DynamicResource KariTextMuted}"
                              HorizontalAlignment="Center" />
                 </StackPanel>
               </Border>
@@ -953,16 +953,16 @@
             <!-- Bottom Dock: Icon-Only Transport + Custom Playhead Scrubber + Dopesheet / Curve Graph (Rig mode has no time) -->
             <Border Grid.Row="2"
                     IsVisible="{Binding IsAnimateMode}"
-                    Background="#161922"
-                    BorderBrush="#252B3B"
+                    Background="{DynamicResource KariSurface2}"
+                    BorderBrush="{DynamicResource KariBorderSubtle}"
                     BorderThickness="0,1,0,0">
               <DockPanel>
                 <!-- Sleek Studio Transport & Custom Playhead Scrubber Bar -->
-                <Border DockPanel.Dock="Top" Padding="10,6" BorderBrush="#222838" BorderThickness="0,0,0,1">
+                <Border DockPanel.Dock="Top" Padding="10,6" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="0,0,0,1">
                   <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
                     <!-- Row 0: Custom Playhead Scrubber spanning center -->
-                    <Border Grid.Row="0" Grid.Column="0" Background="#12151D" BorderBrush="#262D3F" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,0,10,6" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding TimeReadoutText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="#E2E8F0" MinWidth="205" />
+                    <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource KariTitleBarBg}" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,0,10,6" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding TimeReadoutText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariTextPrimary}" MinWidth="205" />
                     </Border>
 
                     <controls:PlayheadScrubberControl x:Name="PlayheadScrubber"
@@ -1046,7 +1046,7 @@
                 <Border IsVisible="{Binding ShowTimelineDock}">
                   <DockPanel>
                     <!-- Timeline Dock Toolbar -->
-                    <Border DockPanel.Dock="Top" Background="#1A1E29" Padding="8,4" BorderBrush="#252C3D" BorderThickness="0,0,0,1">
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource KariInputBg}" Padding="8,4" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="0,0,0,1">
                       <Grid ColumnDefinitions="Auto,*,Auto">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                           <Border Classes="segmentedGroup">
@@ -1090,7 +1090,7 @@
                           <Button Classes="curveBtn" Command="{Binding ResetWorkAreaCommand}"
                                   IsVisible="{Binding WorkAreaEnabled}"
                                   ToolTip.Tip="Reset Work Area">
-                            <PathIcon Classes="xs" Foreground="#94A3B8" Data="{StaticResource Icon.ResetPose}" />
+                            <PathIcon Classes="xs" Foreground="{DynamicResource KariTextMuted}" Data="{StaticResource Icon.ResetPose}" />
                           </Button>
                         </StackPanel>
 
@@ -1148,14 +1148,14 @@
 
         <!-- 3. Redesigned Unified Right Studio Inspector Panel -->
         <Border Grid.Column="3"
-                Background="#171B24"
-                BorderBrush="#252B3B"
+                Background="{DynamicResource KariSurface2}"
+                BorderBrush="{DynamicResource KariBorderSubtle}"
                 BorderThickness="1,0,0,0">
           <DockPanel LastChildFill="True">
             <!-- Top 5-Section Icon + Label Studio Navigation Bar -->
             <Border DockPanel.Dock="Top"
-                    Background="#131720"
-                    BorderBrush="#252C3E"
+                    Background="{DynamicResource KariSurface1}"
+                    BorderBrush="{DynamicResource KariBorderSubtle}"
                     BorderThickness="0,0,0,1"
                     Padding="6,6,6,0">
               <Grid ColumnDefinitions="*,*,*,*,*" kari:KariSlideHighlight.Enabled="True">
@@ -1278,7 +1278,7 @@
                           <TextBlock Grid.Column="0" Text="Attachment" Classes="fieldLabel" />
                           <ComboBox Grid.Column="1" ItemsSource="{Binding SelectedSlotAttachments}" SelectedItem="{Binding SelectedSlotAttachmentName}" HorizontalAlignment="Stretch" />
                           <Button Grid.Column="2" Command="{Binding KeySlotAttachmentCommand}" IsVisible="{Binding IsAnimateMode}" Padding="4,2" Margin="4,0,0,0" Background="Transparent" BorderThickness="0" ToolTip.Tip="Key Layer Attachment / Visibility at current frame">
-                            <Ellipse Width="8" Height="8" Fill="{Binding SlotAttachmentDotBrush}" />
+                            <controls:KeyframeDot State="{Binding SlotAttachmentDotState}" />
                           </Button>
                         </Grid>
                         <TextBlock Text="{Binding SlotAttachmentHint}" IsVisible="{Binding SlotAttachmentHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -1286,9 +1286,9 @@
                         <Grid ColumnDefinitions="76,*,34,Auto">
                           <TextBlock Grid.Column="0" Text="Opacity" Classes="fieldLabel" />
                           <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedSlotAlpha}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="2" Text="{Binding SelectedSlotAlpha, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding SelectedSlotAlpha, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                           <Button Grid.Column="3" Command="{Binding KeySlotAlphaCommand}" IsVisible="{Binding IsAnimateMode}" Padding="4,2" Margin="4,0,0,0" Background="Transparent" BorderThickness="0" ToolTip.Tip="Key Layer Opacity at current frame">
-                            <Ellipse Width="8" Height="8" Fill="{Binding SlotAlphaDotBrush}" />
+                            <controls:KeyframeDot State="{Binding SlotAlphaDotState}" />
                           </Button>
                         </Grid>
                         <TextBlock Text="{Binding SlotAlphaHint}" IsVisible="{Binding SlotAlphaHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -1345,8 +1345,8 @@
                                       Margin="0,0,4,0"
                                       ToolTip.Tip="Toggle visibility (H; Alt+Click to Solo)">
                                 <Panel>
-                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Eye}" Foreground="#94A3B8" IsVisible="{Binding IsVisible}" />
-                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.EyeOff}" Foreground="#475569" IsVisible="{Binding !IsVisible}" />
+                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Eye}" Foreground="{DynamicResource KariTextMuted}" IsVisible="{Binding IsVisible}" />
+                                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.EyeOff}" Foreground="{DynamicResource KariBorderHover}" IsVisible="{Binding !IsVisible}" />
                                 </Panel>
                               </Button>
 
@@ -1355,8 +1355,8 @@
                                       Width="28" Height="28"
                                       CornerRadius="4"
                                       ClipToBounds="True"
-                                      Background="#141822"
-                                      BorderBrush="#273145"
+                                      Background="{DynamicResource KariSurface1}"
+                                      BorderBrush="{DynamicResource KariDivider}"
                                       BorderThickness="1"
                                       Margin="0,0,8,0"
                                       Opacity="{Binding RowContentOpacity}"
@@ -1365,7 +1365,7 @@
                                   <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" IsVisible="{Binding HasThumbnail}" />
                                   <PathIcon Width="13" Height="13" Data="{StaticResource Icon.ClipMask}" Foreground="#C084FC" IsVisible="{Binding ShowClipIcon}" />
                                   <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" IsVisible="{Binding ShowGifIcon}" />
-                                  <TextBlock Text="—" FontSize="11" Foreground="#475569" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowEmptyIcon}" />
+                                  <TextBlock Text="—" FontSize="11" Foreground="{DynamicResource KariBorderHover}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowEmptyIcon}" />
                                 </Panel>
                               </Border>
 
@@ -1383,7 +1383,7 @@
                                 <Border CornerRadius="3" Padding="4,1" Background="#30F59E0B" IsVisible="{Binding HasBlendBadge}">
                                   <TextBlock Text="{Binding BlendBadgeText}" FontSize="8.5" FontWeight="Bold" Foreground="#FBBF24" />
                                 </Border>
-                                <TextBlock Text="{Binding OpacityBadgeText}" FontFamily="Consolas, Monospace" FontSize="9.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding HasOpacityBadge}" />
+                                <TextBlock Text="{Binding OpacityBadgeText}" FontFamily="Consolas, Monospace" FontSize="9.5" Foreground="{DynamicResource KariTextMuted}" VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding HasOpacityBadge}" />
                               </StackPanel>
                             </Grid>
                           </DataTemplate>
@@ -1404,14 +1404,14 @@
                               IsVisible="False"
                               IsHitTestVisible="False"
                               CornerRadius="6"
-                              Background="#DC0E1524"
+                              Background="{DynamicResource EditorNotice}"
                               BorderBrush="{DynamicResource KariAccent}"
                               BorderThickness="2">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" Margin="12">
                           <PathIcon Width="22" Height="22" Data="{StaticResource Icon.Image}" Foreground="{DynamicResource KariAccent}" HorizontalAlignment="Center" />
                           <TextBlock x:Name="SceneLayersDropLabel"
                                      Text="Drop PNG to add layer"
-                                     FontSize="11.5" FontWeight="SemiBold" Foreground="#F1F5F9"
+                                     FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource KariTextBright}"
                                      HorizontalAlignment="Center" TextAlignment="Center" />
                         </StackPanel>
                       </Border>
@@ -1502,13 +1502,13 @@
                                 IsVisible="False"
                                 CornerRadius="4"
                                 Padding="7,2"
-                                Background="#EB111827"
+                                Background="{DynamicResource KariToastBg}"
                                 BorderBrush="{DynamicResource KariAccent}"
                                 BorderThickness="1">
                           <TextBlock x:Name="BoneDragGhostText"
                                      FontSize="10.5"
                                      FontWeight="SemiBold"
-                                     Foreground="#E2E8F0" />
+                                     Foreground="{DynamicResource KariTextPrimary}" />
                         </Border>
                       </Canvas>
                     </Panel>
@@ -1532,7 +1532,7 @@
                         <Grid ColumnDefinitions="76,*,34">
                           <TextBlock Grid.Column="0" Text="Mix" Classes="fieldLabel" />
                           <Slider Grid.Column="1" Minimum="-1" Maximum="1" Value="{Binding SelectedConstraintMix}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="2" Text="{Binding SelectedConstraintMix, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding SelectedConstraintMix, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         </Grid>
                       </StackPanel>
                     </Border>
@@ -1592,7 +1592,7 @@
                       </Grid>
                       <Border x:Name="AtlasPreviewDropTarget"
                               DragDrop.AllowDrop="True"
-                              Height="164" CornerRadius="6" ClipToBounds="True" BorderBrush="#242C3E" BorderThickness="1" Background="#0B0E15">
+                              Height="164" CornerRadius="6" ClipToBounds="True" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="1" Background="{DynamicResource KariCanvasBg}">
                         <controls:AtlasPreviewControl Page="{Binding SelectedAtlasPage.Page}"
                                                       SelectedRegion="{Binding SelectedAtlasRegion}"
                                                       ShowAllRegions="{Binding ShowAllAtlasRegionBoxes}"
@@ -1608,7 +1608,7 @@
                         </Button>
                         <Button Grid.Column="2" Classes="gridActionBtn" Click="OnExportTexturePngClick">
                           <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="#94A3B8" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="{DynamicResource KariTextMuted}" />
                             <TextBlock Text="Save Atlas PNG" />
                           </StackPanel>
                         </Button>
@@ -1626,13 +1626,13 @@
                     <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
                       <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Click="OnUnpackSpritesClick" ToolTip.Tip="Extract all regions as upright PNGs">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                          <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="#94A3B8" />
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="{DynamicResource KariTextMuted}" />
                           <TextBlock Text="Unpack All" />
                         </StackPanel>
                       </Button>
                       <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Click="OnRepackFolderClick" ToolTip.Tip="Pack PNG folder into atlas">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                          <PathIcon Classes="xs" Data="{StaticResource Icon.Repack}" Foreground="#94A3B8" />
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Repack}" Foreground="{DynamicResource KariTextMuted}" />
                           <TextBlock Text="Repack Folder" />
                         </StackPanel>
                       </Button>
@@ -1644,7 +1644,7 @@
                       </Button>
                       <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Click="OnExportSelectedSpriteClick">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                          <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="#94A3B8" />
+                          <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="{DynamicResource KariTextMuted}" />
                           <TextBlock Text="Save Sprite" />
                         </StackPanel>
                       </Button>
@@ -1702,7 +1702,7 @@
                       <Button Grid.Column="1" Click="OnRazorSplitClipClick" Classes="studioBtn" Margin="6,0,0,0" Padding="9,6"
                               IsEnabled="{Binding HasAnyMediaClips}"
                               ToolTip.Tip="Razor Split GIF Clip at Playhead (Ctrl+K)">
-                        <PathIcon Classes="sm" Data="{StaticResource Icon.RazorSplit}" Foreground="#94A3B8" />
+                        <PathIcon Classes="sm" Data="{StaticResource Icon.RazorSplit}" Foreground="{DynamicResource KariTextMuted}" />
                       </Button>
                     </Grid>
 
@@ -1824,7 +1824,7 @@
                         <PathIcon Classes="xs" Data="{StaticResource Icon.Mesh}" Foreground="{DynamicResource KariAccent}" />
                         <TextBlock Text="Selected Layer" Classes="cardTitle" />
                       </StackPanel>
-                      <TextBlock Text="{Binding SelectedMeshSummary}" FontSize="11" Foreground="#CBD5E1" Opacity="0.88" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding SelectedMeshSummary}" FontSize="11" Foreground="{DynamicResource KariTextSecondary}" Opacity="0.88" TextWrapping="Wrap" />
                       <Button Command="{Binding ConvertSelectedSlotToMeshCommand}"
                               IsVisible="{Binding CanConvertSelectedSlotToMesh}"
                               Classes="gridActionBtn" HorizontalAlignment="Stretch" Padding="10,6">
@@ -1840,12 +1840,12 @@
                   <Border Classes="inspectorCard" IsVisible="{Binding HasSelectedMesh}">
                     <StackPanel Spacing="8">
                       <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="#94A3B8" />
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="{DynamicResource KariTextMuted}" />
                         <TextBlock Text="Mesh Shape" Classes="cardTitle" />
                       </StackPanel>
                       <Grid ColumnDefinitions="*,6,*">
                         <kari:ScrubNumberBox Grid.Column="0" Label="Alpha" LabelAccent="{DynamicResource KariAccent}" Value="{Binding TraceAlphaThreshold}" Step="2" FormatString="0" ToolTip.Tip="Auto-Trace ignores pixels more see-through than this (1–250)" />
-                        <kari:ScrubNumberBox Grid.Column="2" Label="Simplify" LabelAccent="#94A3B8" Value="{Binding TraceSimplifyEpsilon}" Step="0.5" FormatString="0.#" ToolTip.Tip="Higher gives Auto-Trace fewer vertices" />
+                        <kari:ScrubNumberBox Grid.Column="2" Label="Simplify" LabelAccent="{DynamicResource KariTextMuted}" Value="{Binding TraceSimplifyEpsilon}" Step="0.5" FormatString="0.#" ToolTip.Tip="Higher gives Auto-Trace fewer vertices" />
                       </Grid>
                       <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
                         <Button Grid.Row="0" Grid.Column="0" Command="{Binding TraceAlphaHullCommand}" Classes="gridActionBtn">
@@ -1856,7 +1856,7 @@
                         </Button>
                         <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Command="{Binding GenerateMeshInteriorCommand}">
                           <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.Grid}" Foreground="#94A3B8" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.Grid}" Foreground="{DynamicResource KariTextMuted}" />
                             <TextBlock Text="Add Inner Vertices" />
                           </StackPanel>
                         </Button>
@@ -1880,7 +1880,7 @@
                   <Border Classes="inspectorCard" IsVisible="{Binding HasSelectedMesh}">
                     <StackPanel Spacing="8">
                       <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Classes="xs" Data="{StaticResource Icon.Weights}" Foreground="#94A3B8" />
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Weights}" Foreground="{DynamicResource KariTextMuted}" />
                         <TextBlock Text="Weights" Classes="cardTitle" />
                       </StackPanel>
 
@@ -1902,19 +1902,19 @@
                       <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto" IsVisible="{Binding SelectedMeshIsWeighted}">
                         <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Command="{Binding AutoWeightMeshCommand}">
                           <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="#94A3B8" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="{DynamicResource KariTextMuted}" />
                             <TextBlock Text="Auto Weight" />
                           </StackPanel>
                         </Button>
                         <Button Grid.Row="0" Grid.Column="2" Classes="gridActionBtn" Command="{Binding SmoothMeshWeightsCommand}">
                           <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveAuto}" Foreground="#94A3B8" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CurveAuto}" Foreground="{DynamicResource KariTextMuted}" />
                             <TextBlock Text="Smooth" />
                           </StackPanel>
                         </Button>
                         <Button Grid.Row="2" Grid.Column="0" Classes="gridActionBtn" Command="{Binding PruneMeshWeightsCommand}">
                           <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Classes="xs" Data="{StaticResource Icon.CleanKeys}" Foreground="#94A3B8" />
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.CleanKeys}" Foreground="{DynamicResource KariTextMuted}" />
                             <TextBlock Text="Prune" />
                           </StackPanel>
                         </Button>
@@ -1937,17 +1937,17 @@
                       <Grid ColumnDefinitions="76,*,38" IsVisible="{Binding IsWeightBrushActive}">
                         <TextBlock Grid.Column="0" Text="Radius" Classes="fieldLabel" />
                         <Slider Grid.Column="1" Minimum="12" Maximum="160" Value="{Binding WeightBrushRadius}" kari:SliderReset.DefaultValue="46" Margin="0,0,6,0" />
-                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushRadius, StringFormat='{}{0:0}px'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushRadius, StringFormat='{}{0:0}px'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
                       <Grid ColumnDefinitions="76,*,38" IsVisible="{Binding IsWeightBrushActive}">
                         <TextBlock Grid.Column="0" Text="Strength" Classes="fieldLabel" />
                         <Slider Grid.Column="1" Minimum="0.05" Maximum="1.0" Value="{Binding WeightBrushStrength}" kari:SliderReset.DefaultValue="0.25" Margin="0,0,6,0" />
-                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushStrength, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushStrength, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
 
                       <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
                         <TextBlock Text="Bound Bones" Classes="fieldLabel" />
-                        <TextBlock Grid.Column="1" Text="{Binding WeightVertexLabel}" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding WeightVertexLabel}" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
                       <ListBox Classes="inspectorList" ItemsSource="{Binding BoundMeshBones}" SelectedItem="{Binding SelectedWeightBone}" MaxHeight="220">
                         <ListBox.ItemTemplate>
@@ -1998,7 +1998,7 @@
                         <Button Grid.Row="4" Grid.Column="0" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="GlowPulse" Content="Glow Pulse" ToolTip.Tip="Smooth alpha breathing on selected layer" />
                         <Button Grid.Row="4" Grid.Column="2" Classes="gridActionBtn" Command="{Binding ApplyMotionPresetCommand}" CommandParameter="ShimmerFlash" Content="Shimmer Flash" ToolTip.Tip="Periodic shimmer flash on selected layer" />
                       </Grid>
-                      <TextBlock Text="Presets are added as adjustment layers on the timeline's motion track. They never change keyframes and are baked into keys only on export." TextWrapping="Wrap" FontSize="10.5" Foreground="#94A3B8" />
+                      <TextBlock Text="Presets are added as adjustment layers on the timeline's motion track. They never change keyframes and are baked into keys only on export." TextWrapping="Wrap" FontSize="10.5" Foreground="{DynamicResource KariTextMuted}" />
                     </StackPanel>
                   </Border>
 

@@ -227,8 +227,8 @@ public sealed class LayerThumbnailService : IDisposable
 
     private static void DrawCheckerBackground(SKCanvas canvas, int w, int h)
     {
-        canvas.Clear(new SKColor(20, 24, 34));
-        using var light = new SKPaint { Color = new SKColor(31, 37, 52), Style = SKPaintStyle.Fill };
+        canvas.Clear(ThemeColors.Neutral(20, 24, 34));
+        using var light = new SKPaint { Color = ThemeColors.Neutral(31, 37, 52), Style = SKPaintStyle.Fill };
         const int cell = 6;
         for (int y = 0; y < h; y += cell)
         {

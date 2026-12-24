@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kari.UI.Controls;
 using RivalsUIEditor.App.Controls;
+using RivalsUIEditor.App.Services;
 using RivalsUIEditor.App.ViewModels;
 using RivalsUIEditor.Core.Atlas;
 using RivalsUIEditor.Core.Editing;
@@ -1271,8 +1272,11 @@ public partial class MainWindow : KariWindow
     private async void OnOpenSettingsClick(object? sender, RoutedEventArgs e)
     {
         if (_vm == null) return;
+        var tone = ThemeColors.Tone;
         var dlg = new SettingsWindow(_vm.Settings);
         await dlg.ShowDialog(this);
+        if (ThemeColors.Tone != tone)
+            _vm.RefreshThumbnailsAfterThemeChange();
         if (dlg.Saved)
         {
             if (dlg.RequiresReload)

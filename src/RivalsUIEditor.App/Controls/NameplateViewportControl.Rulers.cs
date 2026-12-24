@@ -52,18 +52,18 @@ public sealed partial class NameplateViewportControl
     private static readonly Cursor SizeYCursor = new(StandardCursorType.SizeNorthSouth);
     private static readonly Cursor MeasureCursor = new(StandardCursorType.Cross);
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
-    private static readonly IBrush RulerBrush = new SolidColorBrush(Color.Parse("#F0151923")).ToImmutable();
-    private static readonly IBrush RulerTextBrush = new SolidColorBrush(Color.Parse("#94A3B8")).ToImmutable();
+    private IBrush RulerBrush => (IBrush)this.FindResource("KariToastBg")!;
+    private IBrush RulerTextBrush => (IBrush)this.FindResource("KariTextMuted")!;
     private static readonly IBrush RulerSizeBrush = new SolidColorBrush(Color.Parse("#5538BDF8")).ToImmutable();
     private static readonly IBrush RulerMouseBrush = new SolidColorBrush(Color.Parse("#DC2626")).ToImmutable();
     private static readonly IBrush GuideBrush = new SolidColorBrush(Color.Parse("#22D3EE")).ToImmutable();
-    private static readonly IPen RulerTickPen = new Pen(Color.Parse("#64748B").ToUInt32()).ToImmutable();
+    private IPen RulerTickPen => new Pen((IBrush)this.FindResource("KariTextPlaceholder")!);
     private static readonly IPen GuidePen = new Pen(GuideBrush).ToImmutable();
     private static readonly IPen PlatePen = new Pen(Color.Parse("#9038BDF8").ToUInt32()).ToImmutable();
     private static readonly IPen CrosshairPen = new Pen(Color.Parse("#D0EF4444").ToUInt32()).ToImmutable();
     private static readonly IPen TapePen = new Pen(Color.Parse("#A78BFA").ToUInt32(), 2).ToImmutable();
-    private static readonly IPen TapeClosePen = new Pen(RulerTextBrush, 1.5).ToImmutable();
-    private static readonly IPen TapeOutlinePen = new Pen(Color.Parse("#B0151923").ToUInt32(), 4).ToImmutable();
+    private IPen TapeClosePen => new Pen(RulerTextBrush, 1.5);
+    private IPen TapeOutlinePen => new Pen(RulerBrush, 4);
     private static readonly IPen TapeLabelPen = new Pen(Color.Parse("#66A78BFA").ToUInt32()).ToImmutable();
     private static readonly IPen SnapPen = new Pen(Color.Parse("#F472B6").ToUInt32(), 1.5).ToImmutable();
 

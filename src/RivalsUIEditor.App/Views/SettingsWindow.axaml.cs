@@ -2,11 +2,13 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Kari.UI;
 using Kari.UI.Controls;
+using RivalsUIEditor.App.Services;
 using RivalsUIEditor.Core.Sources;
 
 namespace RivalsUIEditor.App.Views;
@@ -16,6 +18,7 @@ public partial class SettingsWindow : KariWindow
     private readonly EditorSettings _settings;
     private readonly KariAccent _initialAccent;
     private readonly Color? _initialCustomAccent;
+    private readonly KariTone _initialTone;
     private readonly string _initialPaksPath;
     private readonly string _initialUsmapPath;
     private readonly bool _initialAutoFetch;
@@ -42,18 +45,23 @@ public partial class SettingsWindow : KariWindow
         _initialAccent = theme?.Accent ?? KariAccent.Sky;
         _initialCustomAccent = theme?.CustomAccentColor;
         AccentPicker.SyncFromTheme(theme);
+        _initialTone = theme?.Tone ?? KariTone.Blue;
+        ToneList.ItemsSource = Enum.GetValues<KariTone>();
+        ToneList.SelectedItem = _initialTone;
+        ToneList.SelectionChanged += (_, _) => ThemeColors.SetTone((KariTone)ToneList.SelectedItem!);
 
         Closed += (_, _) =>
         {
             if (!Saved)
-                RevertAccentPreview();
+                RevertThemePreview();
         };
 
         RefreshCacheInfo();
     }
 
-    private void RevertAccentPreview()
+    private void RevertThemePreview()
     {
+        ThemeColors.SetTone(_initialTone);
         var theme = KariTheme.TryGetCurrent();
         if (theme == null) return;
         if (_initialCustomAccent is { } custom)
@@ -145,7 +153,7 @@ public partial class SettingsWindow : KariWindow
         FetchUsmapSpinner.IsVisible = true;
         FetchUsmapSpinner.IsActive = true;
         UsmapFeedbackBox.IsVisible = true;
-        UsmapStatusText.Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"));
+        UsmapStatusText.Foreground = (IBrush)this.FindResource("KariTextSecondary")!;
         UsmapStatusText.Text = "Checking remote repository for latest .usmap...";
         try
         {
@@ -258,6 +266,8 @@ public partial class SettingsWindow : KariWindow
             _settings.ThemeAccent = AccentPicker.SelectedAccent.ToString();
             _settings.ThemeCustomAccentHex = string.Empty;
         }
+
+        _settings.ThemeTone = ToneList.SelectedItem!.ToString()!;
 
         _settings.Save();
         Saved = true;

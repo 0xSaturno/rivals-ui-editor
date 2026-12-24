@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Kari.UI;
+using RivalsUIEditor.App.Services;
 using RivalsUIEditor.App.ViewModels;
 using RivalsUIEditor.App.Views;
 
@@ -20,7 +21,9 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var vm = new MainViewModel();
-            KariTheme.TryGetCurrent(this)?.ApplySavedAccent(vm.Settings.ThemeAccent, vm.Settings.ThemeCustomAccentHex);
+            var theme = KariTheme.TryGetCurrent(this);
+            theme?.ApplySavedAccent(vm.Settings.ThemeAccent, vm.Settings.ThemeCustomAccentHex);
+            ThemeColors.Initialize(theme, vm.Settings.ThemeTone);
             desktop.MainWindow = new MainWindow
             {
                 DataContext = vm

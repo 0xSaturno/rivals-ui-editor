@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
+using Kari.UI;
 using RivalsUIEditor.Core.Runtime;
 using RivalsUIEditor.Core.Sources;
 using SkiaSharp;
@@ -53,19 +54,19 @@ public sealed class ThumbnailService : IDisposable
         Directory.CreateDirectory(_cacheDir);
     }
 
-    private string GetCacheFileName(NameplateCatalogEntry entry)
+    private static string GetCacheFileName(NameplateCatalogEntry entry, KariTone tone)
     {
         string key = $"{entry.SourceKind}|{entry.Id}|{entry.CacheFingerprint}";
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
         string hex = Convert.ToHexString(hash)[..24];
-        return "card_" + hex + ".jpg";
+        return $"card_{hex}{(tone == KariTone.Blue ? "" : $"_{tone}".ToLowerInvariant())}.jpg"; // the background is part of the picture
     }
 
     private string GetCacheFilePath(NameplateCatalogEntry entry) =>
-        Path.Combine(_cacheDir, GetCacheFileName(entry));
+        Path.Combine(_cacheDir, GetCacheFileName(entry, ThemeColors.Tone));
 
     private string GetMemKey(NameplateCatalogEntry entry) =>
-        $"{entry.Id}|{entry.CacheFingerprint}";
+        $"{entry.Id}|{entry.CacheFingerprint}|{ThemeColors.Tone}";
 
     private Bitmap? TryGetFromMemoryLru(string memKey)
     {
@@ -117,7 +118,9 @@ public sealed class ThumbnailService : IDisposable
             if (!Directory.Exists(_cacheDir)) return;
             var activeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in activeEntries)
-                activeFiles.Add(GetCacheFileName(e));
+            {
+                foreach (var tone in Enum.GetValues<KariTone>()) activeFiles.Add(GetCacheFileName(e, tone));
+            }
 
             if (activeFiles.Count == 0) return;
 
@@ -187,7 +190,7 @@ public sealed class ThumbnailService : IDisposable
             try
             {
                 var state = new RigState(rig);
-                var bgColor = new SKColor(20, 23, 31, 255);
+                var bgColor = ThemeColors.Neutral(20, 23, 31, 255);
                 using var renderer = new SkiaRigRenderer();
 
                 var animCandidates = new List<Core.Models.AnimationData>();

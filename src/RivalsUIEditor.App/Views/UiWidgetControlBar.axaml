@@ -4,8 +4,8 @@
              xmlns:vm="using:RivalsUIEditor.App.ViewModels"
              x:Class="RivalsUIEditor.App.Views.UiWidgetControlBar"
              x:DataType="vm:UiTextureWorkspaceViewModel">
-  <Border Background="#131722"
-          BorderBrush="#252B3B"
+  <Border Background="{DynamicResource KariSurface1}"
+          BorderBrush="{DynamicResource KariBorderSubtle}"
           BorderThickness="0,0,0,1"
           Padding="12,6">
     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -45,7 +45,7 @@
         <Button.Flyout>
           <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="studioFlyout">
             <StackPanel Spacing="7" Width="230" Margin="4">
-              <TextBlock Text="Nameplate Text" FontSize="11.5" FontWeight="SemiBold" Foreground="#E2E8F0" />
+              <TextBlock Text="Nameplate Text" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource KariTextPrimary}" />
               <Grid ColumnDefinitions="54,*">
                 <TextBlock Grid.Column="0" Text="Level" Classes="fieldLabel" VerticalAlignment="Center" />
                 <TextBox Grid.Column="1" FontSize="11" MaxLength="4" Text="{Binding WidgetLevel}" Padding="6,3" />

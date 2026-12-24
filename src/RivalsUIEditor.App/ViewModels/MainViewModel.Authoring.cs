@@ -100,18 +100,12 @@ public sealed partial class MainViewModel
     [ObservableProperty] private double _boneLength;
     [ObservableProperty] private int _selectedBoneTransformModeIndex;
 
-    // 4-state Keyframe Dot Brushes (Grey=Unkeyed, Orange=Modified, Red=KeyedAtTime, Green=KeyedElsewhere)
-    private static readonly IBrush DotGrey = new SolidColorBrush(Color.Parse("#64748B"));
-    private static readonly IBrush DotOrange = new SolidColorBrush(Color.Parse("#F59E0B"));
-    private static readonly IBrush DotRed = new SolidColorBrush(Color.Parse("#EF4444"));
-    private static readonly IBrush DotGreen = new SolidColorBrush(Color.Parse("#22C55E"));
-
-    [ObservableProperty] private IBrush _rotDotBrush = DotGrey;
-    [ObservableProperty] private IBrush _transDotBrush = DotGrey;
-    [ObservableProperty] private IBrush _scaleDotBrush = DotGrey;
-    [ObservableProperty] private IBrush _shearDotBrush = DotGrey;
-    [ObservableProperty] private IBrush _slotAttachmentDotBrush = DotGrey;
-    [ObservableProperty] private IBrush _slotAlphaDotBrush = DotGrey;
+    [ObservableProperty] private KeyframeDotState _rotDotState;
+    [ObservableProperty] private KeyframeDotState _transDotState;
+    [ObservableProperty] private KeyframeDotState _scaleDotState;
+    [ObservableProperty] private KeyframeDotState _shearDotState;
+    [ObservableProperty] private KeyframeDotState _slotAttachmentDotState;
+    [ObservableProperty] private KeyframeDotState _slotAlphaDotState;
     [ObservableProperty] private string _slotAttachmentHint = string.Empty;
     [ObservableProperty] private string _slotAlphaHint = string.Empty;
 
@@ -1198,7 +1192,7 @@ public sealed partial class MainViewModel
                 SelectedBoneHeader = target == null ? "No bone selected" : GetActiveTargetSlots()[0].Name;
                 SelectedBoneName = string.Empty;
                 OnPropertyChanged(nameof(CanRenameSelectedBone));
-                RotDotBrush = TransDotBrush = ScaleDotBrush = ShearDotBrush = DotGrey;
+                RotDotState = TransDotState = ScaleDotState = ShearDotState = KeyframeDotState.Unkeyed;
                 return;
             }
 
@@ -1214,15 +1208,15 @@ public sealed partial class MainViewModel
 
             if (IsRigMode || _activeAnimation == null)
             {
-                RotDotBrush = TransDotBrush = ScaleDotBrush = ShearDotBrush = DotGrey;
+                RotDotState = TransDotState = ScaleDotState = ShearDotState = KeyframeDotState.Unkeyed;
             }
             else
             {
                 float t = (float)_exactAnimTime;
-                RotDotBrush = ToDotBrush(TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Rotate, t));
-                TransDotBrush = ToDotBrush(TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Translate, t));
-                ScaleDotBrush = ToDotBrush(TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Scale, t));
-                ShearDotBrush = ToDotBrush(TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Shear, t));
+                RotDotState = TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Rotate, t);
+                TransDotState = TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Translate, t);
+                ScaleDotState = TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Scale, t);
+                ShearDotState = TimelineEditor.GetBoneDotState(_activeAnimation, bs, BoneTimelineKind.Shear, t);
             }
         }
         finally
@@ -1230,14 +1224,6 @@ public sealed partial class MainViewModel
             _suppressNumericSync = false;
         }
     }
-
-    private static IBrush ToDotBrush(KeyframeDotState s) => s switch
-    {
-        KeyframeDotState.Modified => DotOrange,
-        KeyframeDotState.KeyedAtTime => DotRed,
-        KeyframeDotState.KeyedElsewhere => DotGreen,
-        _ => DotGrey
-    };
 
     private void CommitNumericBoneEdit()
     {
@@ -1368,8 +1354,8 @@ public sealed partial class MainViewModel
             {
                 HasSelectedSlot = false;
                 SelectedSlotName = string.Empty;
-                SlotAttachmentDotBrush = DotGrey;
-                SlotAlphaDotBrush = DotGrey;
+                SlotAttachmentDotState = KeyframeDotState.Unkeyed;
+                SlotAlphaDotState = KeyframeDotState.Unkeyed;
                 return;
             }
             HasSelectedSlot = true;
@@ -1400,13 +1386,13 @@ public sealed partial class MainViewModel
             if (animateLive)
             {
                 float t = TimelineEditor.SnapToFrame((float)_exactAnimTime, CurrentDocument.Header.Fps > 0 ? CurrentDocument.Header.Fps : 30f);
-                SlotAttachmentDotBrush = ToDotBrush(TimelineEditor.GetSlotAttachmentDotState(_activeAnimation, slot, t));
-                SlotAlphaDotBrush = ToDotBrush(TimelineEditor.GetSlotAlphaDotState(_activeAnimation, slot, t));
+                SlotAttachmentDotState = TimelineEditor.GetSlotAttachmentDotState(_activeAnimation, slot, t);
+                SlotAlphaDotState = TimelineEditor.GetSlotAlphaDotState(_activeAnimation, slot, t);
             }
             else
             {
-                SlotAttachmentDotBrush = DotGrey;
-                SlotAlphaDotBrush = DotGrey;
+                SlotAttachmentDotState = KeyframeDotState.Unkeyed;
+                SlotAlphaDotState = KeyframeDotState.Unkeyed;
             }
         }
         finally
@@ -1481,7 +1467,7 @@ public sealed partial class MainViewModel
             {
                 foreach (var row in targets)
                     row.Slot.Color = row.Slot.Color with { A = newAlpha };
-                SlotAlphaDotBrush = ToDotBrush(TimelineEditor.GetSlotAlphaDotState(_activeAnimation, SelectedSlot.Slot, t));
+                SlotAlphaDotState = TimelineEditor.GetSlotAlphaDotState(_activeAnimation, SelectedSlot.Slot, t);
                 ViewportRedrawRequested?.Invoke();
                 StatusText = $"Preview opacity {Math.Round(newAlpha * 100):0}% (click key dot or press K to keyframe).";
             }
@@ -1537,7 +1523,7 @@ public sealed partial class MainViewModel
             else
             {
                 slot.Attachment = CurrentRigState.GetAttachment(sd.Index, newAtt);
-                SlotAttachmentDotBrush = ToDotBrush(TimelineEditor.GetSlotAttachmentDotState(_activeAnimation, slot, t));
+                SlotAttachmentDotState = TimelineEditor.GetSlotAttachmentDotState(_activeAnimation, slot, t);
                 ViewportRedrawRequested?.Invoke();
                 StatusText = newAtt == null
                     ? $"Preview '{sd.Name}' hidden (click key dot or press K to keyframe)."

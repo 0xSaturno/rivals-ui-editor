@@ -11,6 +11,7 @@ using Avalonia.Skia;
 using Avalonia.Threading;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
+using RivalsUIEditor.App.Services;
 using SkiaSharp;
 
 namespace RivalsUIEditor.App.Controls;
@@ -260,11 +261,11 @@ public sealed class UiTexturePreviewControl : Control
 
             canvas.Save();
             canvas.ClipRect(new SKRect(0, 0, vw, vh));
-            canvas.Clear(new SKColor(0x11, 0x15, 0x20));
+            canvas.Clear(ThemeColors.Neutral(0x11, 0x15, 0x20));
 
             if (_rgba == null || _w <= 0 || _h <= 0 || _rgba.Length < _w * _h * 4)
             {
-                using var txtPaint = new SKPaint { Color = new SKColor(0x64, 0x74, 0x8B), IsAntialias = true, TextSize = 13, TextAlign = SKTextAlign.Center };
+                using var txtPaint = new SKPaint { Color = ThemeColors.Neutral(0x64, 0x74, 0x8B), IsAntialias = true, TextSize = 13, TextAlign = SKTextAlign.Center };
                 canvas.DrawText("Drop an image, GIF, or video here to replace", vw * 0.5f, vh * 0.5f, txtPaint);
                 canvas.Restore();
                 return;
@@ -343,7 +344,7 @@ public sealed class UiTexturePreviewControl : Control
             }
 
             // Crisp border around preview
-            using (var borderPaint = new SKPaint { Color = new SKColor(0x38, 0x45, 0x60), Style = SKPaintStyle.Stroke, StrokeWidth = 1f })
+            using (var borderPaint = new SKPaint { Color = ThemeColors.Neutral(0x38, 0x45, 0x60), Style = SKPaintStyle.Stroke, StrokeWidth = 1f })
                 canvas.DrawRect(dstRect, borderPaint);
 
             // Full-sheet cell grid overlay
@@ -369,8 +370,8 @@ public sealed class UiTexturePreviewControl : Control
         {
             canvas.Save();
             canvas.ClipRect(rect);
-            using var light = new SKPaint { Color = new SKColor(0x1E, 0x25, 0x36) };
-            using var dark = new SKPaint { Color = new SKColor(0x16, 0x1B, 0x28) };
+            using var light = new SKPaint { Color = ThemeColors.Neutral(0x1E, 0x25, 0x36) };
+            using var dark = new SKPaint { Color = ThemeColors.Neutral(0x16, 0x1B, 0x28) };
             canvas.DrawRect(rect, dark);
             int cols = (int)MathF.Ceiling(rect.Width / tile);
             int rows = (int)MathF.Ceiling(rect.Height / tile);

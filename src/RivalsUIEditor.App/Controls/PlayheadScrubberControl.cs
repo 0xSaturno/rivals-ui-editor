@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using RivalsUIEditor.App.Services;
 using SkiaSharp;
 
 namespace RivalsUIEditor.App.Controls;
@@ -269,8 +270,8 @@ public sealed class PlayheadScrubberControl : Control
             float trackW = trackR - trackL;
 
             var bgRect = new SKRect(0.5f, 1.5f, w - 0.5f, h - 1.5f);
-            using var bgFill = new SKPaint { Color = new SKColor(17, 20, 28), IsAntialias = true };
-            using var bgStroke = new SKPaint { Color = new SKColor(46, 54, 72), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+            using var bgFill = new SKPaint { Color = ThemeColors.Neutral(17, 20, 28), IsAntialias = true };
+            using var bgStroke = new SKPaint { Color = ThemeColors.Neutral(97, 109, 137), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
             canvas.DrawRoundRect(bgRect, 6f, 6f, bgFill);
             canvas.DrawRoundRect(bgRect, 6f, 6f, bgStroke);
 
@@ -282,7 +283,7 @@ public sealed class PlayheadScrubberControl : Control
             {
                 float waX0 = TimeToX(_workAreaStart, trackL, trackW, dur);
                 float waX1 = TimeToX(_workAreaEnd, trackL, trackW, dur);
-                using var dimPaint = new SKPaint { Color = new SKColor(6, 8, 14, 130) };
+                using var dimPaint = new SKPaint { Color = ThemeColors.Neutral(6, 8, 14, 130) };
                 if (waX0 > trackL + 1f)
                     canvas.DrawRect(trackL, 2f, waX0 - trackL, h - 4f, dimPaint);
                 if (waX1 < trackR - 1f)
@@ -298,7 +299,7 @@ public sealed class PlayheadScrubberControl : Control
             // Played progress rail
             float playX = TimeToX(_currentTime, trackL, trackW, dur);
             float railY = h - 7f;
-            using var railBg = new SKPaint { Color = new SKColor(34, 40, 56), IsAntialias = true };
+            using var railBg = new SKPaint { Color = ThemeColors.Neutral(34, 40, 56), IsAntialias = true };
             canvas.DrawRoundRect(new SKRect(trackL, railY - 2f, trackR, railY + 2f), 2f, 2f, railBg);
 
             if (dur > 0.0001)
@@ -318,9 +319,9 @@ public sealed class PlayheadScrubberControl : Control
                 int majorStep = minorStep == 1 ? 10 : minorStep * 2;
                 if (trackW / (totalFrames / (float)majorStep) < 38f) majorStep *= 2;
 
-                using var minorTick = new SKPaint { Color = new SKColor(68, 78, 100), StrokeWidth = 1f };
-                using var majorTick = new SKPaint { Color = new SKColor(115, 130, 158), StrokeWidth = 1f };
-                using var lblPaint = new SKPaint { Color = new SKColor(148, 163, 184), TextSize = 9.5f, IsAntialias = true };
+                using var minorTick = new SKPaint { Color = ThemeColors.Neutral(68, 78, 100), StrokeWidth = 1f };
+                using var majorTick = new SKPaint { Color = ThemeColors.Neutral(115, 130, 158), StrokeWidth = 1f };
+                using var lblPaint = new SKPaint { Color = ThemeColors.Neutral(148, 163, 184), TextSize = 9.5f, IsAntialias = true };
 
                 for (int f = 0; f <= totalFrames; f += minorStep)
                 {
@@ -351,7 +352,7 @@ public sealed class PlayheadScrubberControl : Control
             if (_isHovering && !_isDragging && dur > 0.0001)
             {
                 float hx = Math.Clamp(_hoverX, trackL, trackR);
-                using var ghostLine = new SKPaint { Color = new SKColor(226, 232, 240, 80), StrokeWidth = 1f };
+                using var ghostLine = new SKPaint { Color = ThemeColors.Neutral(226, 232, 240, 80), StrokeWidth = 1f };
                 canvas.DrawLine(hx, 3f, hx, h - 3f, ghostLine);
             }
 
@@ -367,7 +368,7 @@ public sealed class PlayheadScrubberControl : Control
             head.LineTo(playX - 6f, 9f);
             head.Close();
             using var headFill = new SKPaint { Color = _isDragging ? new SKColor(253, 224, 71) : new SKColor(251, 191, 36), IsAntialias = true };
-            using var headStroke = new SKPaint { Color = new SKColor(15, 23, 42, 210), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+            using var headStroke = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 210), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
             canvas.DrawPath(head, headFill);
             canvas.DrawPath(head, headStroke);
         }

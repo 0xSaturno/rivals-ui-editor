@@ -9,6 +9,7 @@ using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Threading;
 using RivalsUIEditor.Core.Editing;
+using RivalsUIEditor.App.Services;
 using SkiaSharp;
 
 namespace RivalsUIEditor.App.Controls;
@@ -46,20 +47,6 @@ public sealed class GifBakePreviewControl : Control
     private PreviewFrameSet? _frameSet;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private DispatcherTimer? _timer;
-
-    private static readonly Lazy<SKPaint> CheckerPaint = new(() =>
-    {
-        const int t = 10;
-        var info = new SKImageInfo(t * 2, t * 2, SKColorType.Rgba8888, SKAlphaType.Opaque);
-        using var surface = SKSurface.Create(info);
-        var c = surface.Canvas;
-        c.Clear(new SKColor(18, 21, 28));
-        using var p2 = new SKPaint { Color = new SKColor(26, 30, 40) };
-        c.DrawRect(t, 0, t, t, p2);
-        c.DrawRect(0, t, t, t, p2);
-        using var img = surface.Snapshot();
-        return new SKPaint { Shader = img.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat) };
-    });
 
     public GifBakePreviewControl()
     {
@@ -194,7 +181,7 @@ public sealed class GifBakePreviewControl : Control
 
             canvas.Save();
             canvas.ClipRect(new SKRect(0, 0, w, h));
-            canvas.DrawRect(0, 0, w, h, CheckerPaint.Value);
+            canvas.DrawRect(0, 0, w, h, ThemeColors.Checker(ThemeColors.Neutral(18, 21, 28), ThemeColors.Neutral(26, 30, 40), 10));
 
             if (_frameSet != null)
             {
@@ -222,7 +209,7 @@ public sealed class GifBakePreviewControl : Control
             }
 
             // Bottom translucent HUD pill
-            using var hudBg = new SKPaint { Color = new SKColor(12, 16, 24, 210) };
+            using var hudBg = new SKPaint { Color = ThemeColors.Neutral(12, 16, 24, 210) };
             canvas.DrawRect(0, h - 20f, w, 20f, hudBg);
             using var hudTxt = new SKPaint
             {

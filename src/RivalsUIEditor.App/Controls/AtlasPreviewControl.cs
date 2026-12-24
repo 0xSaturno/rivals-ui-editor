@@ -7,6 +7,7 @@ using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using RivalsUIEditor.Core.Models;
+using RivalsUIEditor.App.Services;
 using SkiaSharp;
 
 namespace RivalsUIEditor.App.Controls;
@@ -151,12 +152,12 @@ public sealed class AtlasPreviewControl : Control
             float w = (float)Bounds.Width;
             float h = (float)Bounds.Height;
 
-            using var bg = new SKPaint { Color = new SKColor(18, 20, 26) };
+            using var bg = new SKPaint { Color = ThemeColors.Neutral(18, 20, 26) };
             canvas.DrawRect(0, 0, w, h, bg);
 
             if (_page == null || _image == null)
             {
-                using var txt = new SKPaint { Color = new SKColor(140, 150, 165), TextSize = 12, IsAntialias = true, TextAlign = SKTextAlign.Center };
+                using var txt = new SKPaint { Color = ThemeColors.Neutral(140, 150, 165), TextSize = 12, IsAntialias = true, TextAlign = SKTextAlign.Center };
                 string msg = _page?.TextureLoadError ?? "No atlas texture loaded";
                 canvas.DrawText(msg, w * 0.5f, h * 0.5f, txt);
                 return;
@@ -171,7 +172,7 @@ public sealed class AtlasPreviewControl : Control
             float oy = (h - drawH) * 0.5f;
 
             // Checkerboard under texture
-            using var chk = new SKPaint { Color = new SKColor(32, 35, 44) };
+            using var chk = new SKPaint { Color = ThemeColors.Neutral(32, 35, 44) };
             canvas.DrawRect(ox, oy, drawW, drawH, chk);
 
             using var imgPaint = new SKPaint { FilterQuality = SKFilterQuality.Medium, IsAntialias = true };

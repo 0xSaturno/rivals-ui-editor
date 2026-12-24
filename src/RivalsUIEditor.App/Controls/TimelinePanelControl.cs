@@ -11,6 +11,7 @@ using Avalonia.Skia;
 using Avalonia.Threading;
 using RivalsUIEditor.Core.Editing;
 using RivalsUIEditor.Core.Models;
+using RivalsUIEditor.App.Services;
 using SkiaSharp;
 
 namespace RivalsUIEditor.App.Controls;
@@ -2126,11 +2127,11 @@ public sealed partial class TimelinePanelControl : Control
 
             canvas.Save();
             canvas.ClipRect(new SKRect(0, 0, w, h));
-            canvas.Clear(new SKColor(18, 20, 26));
+            canvas.Clear(ThemeColors.Neutral(18, 20, 26));
 
             if (_owner._anim == null)
             {
-                using var p = new SKPaint { Color = new SKColor(130, 140, 160), TextSize = 12f, IsAntialias = true, TextAlign = SKTextAlign.Center };
+                using var p = new SKPaint { Color = ThemeColors.Neutral(130, 140, 160), TextSize = 12f, IsAntialias = true, TextAlign = SKTextAlign.Center };
                 canvas.DrawText("No animation loaded", w * 0.5f, h * 0.5f, p);
                 canvas.Restore();
                 return;
@@ -2173,14 +2174,14 @@ public sealed partial class TimelinePanelControl : Control
 
         private void DrawRuler(SKCanvas canvas, float w, float h)
         {
-            using var rulerBg = new SKPaint { Color = new SKColor(26, 29, 38) };
+            using var rulerBg = new SKPaint { Color = ThemeColors.Neutral(26, 29, 38) };
             canvas.DrawRect(0, 0, w, RulerHeight, rulerBg);
 
-            using var sep = new SKPaint { Color = new SKColor(52, 58, 74), StrokeWidth = 1f };
+            using var sep = new SKPaint { Color = ThemeColors.Neutral(52, 58, 74), StrokeWidth = 1f };
             canvas.DrawLine(0, RulerHeight, w, RulerHeight, sep);
             canvas.DrawLine(GutterWidth, 0, GutterWidth, h, sep);
 
-            using var headerText = new SKPaint { Color = new SKColor(165, 175, 195), TextSize = 11f, IsAntialias = true };
+            using var headerText = new SKPaint { Color = ThemeColors.Neutral(165, 175, 195), TextSize = 11f, IsAntialias = true };
             string title = _owner._viewMode == TimelineViewMode.Dopesheet ? "LAYERS / TRACKS" : "CURVE GRAPH TRACKS";
             canvas.DrawText(title, 10f, 16f, headerText);
 
@@ -2195,9 +2196,9 @@ public sealed partial class TimelinePanelControl : Control
             float endTime = _owner.XToTime(w) + 0.2f;
             int lastFrame = (int)MathF.Ceiling(endTime * fps);
 
-            using var tickPaint = new SKPaint { Color = new SKColor(75, 85, 105), StrokeWidth = 1f };
-            using var gridPaint = new SKPaint { Color = new SKColor(32, 36, 46), StrokeWidth = 1f };
-            using var lblPaint = new SKPaint { Color = new SKColor(150, 160, 180), TextSize = 10f, IsAntialias = true };
+            using var tickPaint = new SKPaint { Color = ThemeColors.Neutral(75, 85, 105), StrokeWidth = 1f };
+            using var gridPaint = new SKPaint { Color = ThemeColors.Neutral(32, 36, 46), StrokeWidth = 1f };
+            using var lblPaint = new SKPaint { Color = ThemeColors.Neutral(150, 160, 180), TextSize = 10f, IsAntialias = true };
 
             for (int fr = firstFrame; fr <= lastFrame; fr += stepFrames)
             {
@@ -2220,7 +2221,7 @@ public sealed partial class TimelinePanelControl : Control
                 if (_owner._workAreaEnabled)
                 {
                     // Dim out-of-region tracks so the loop/export span stands out immediately
-                    using var outDim = new SKPaint { Color = new SKColor(6, 8, 14, 118) };
+                    using var outDim = new SKPaint { Color = ThemeColors.Neutral(6, 8, 14, 118) };
                     if (waX0 > GutterWidth)
                         canvas.DrawRect(GutterWidth, RulerHeight, waX0 - GutterWidth, h - RulerHeight, outDim);
                     if (waX1 < w)
@@ -2243,9 +2244,9 @@ public sealed partial class TimelinePanelControl : Control
                 }
 
                 // Always draw draggable [ In ] and [ Out ] handle brackets on the ruler so users can drag them anytime!
-                SKColor handleCol = _owner._workAreaEnabled ? new SKColor(45, 212, 191) : new SKColor(148, 163, 184, 175);
+                SKColor handleCol = _owner._workAreaEnabled ? new SKColor(45, 212, 191) : ThemeColors.Neutral(148, 163, 184, 175);
                 using var hFill = new SKPaint { Color = handleCol, IsAntialias = true };
-                using var hDark = new SKPaint { Color = new SKColor(15, 23, 42, 220), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+                using var hDark = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 220), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
 
                 // Left bracket [ at waX0
                 using (var leftBracket = new SKPath())
@@ -2284,7 +2285,7 @@ public sealed partial class TimelinePanelControl : Control
                 var pill = new SKRect(w - tw - 22f, 4f, w - 8f, RulerHeight - 4f);
                 if (pill.Left > GutterWidth + 24f)
                 {
-                    using var pillBg = new SKPaint { Color = new SKColor(30, 36, 52, 235), IsAntialias = true };
+                    using var pillBg = new SKPaint { Color = ThemeColors.Neutral(30, 36, 52, 235), IsAntialias = true };
                     using var pillBorder = new SKPaint { Color = new SKColor(253, 224, 71, 145), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
                     canvas.DrawRoundRect(pill, 4f, 4f, pillBg);
                     canvas.DrawRoundRect(pill, 4f, 4f, pillBorder);
@@ -2300,17 +2301,17 @@ public sealed partial class TimelinePanelControl : Control
             canvas.Save();
             canvas.ClipRect(new SKRect(0, RulerHeight, w, h));
 
-            using var altBg = new SKPaint { Color = new SKColor(22, 25, 33) };
-            using var channelBg = new SKPaint { Color = new SKColor(15, 18, 24) };
+            using var altBg = new SKPaint { Color = ThemeColors.Neutral(22, 25, 33) };
+            using var channelBg = new SKPaint { Color = ThemeColors.Neutral(15, 18, 24) };
             using var selRowBg = new SKPaint { Color = new SKColor(56, 189, 248, 28) };
-            using var masterBg = new SKPaint { Color = new SKColor(33, 40, 56) };
-            using var textPaint = new SKPaint { Color = new SKColor(218, 226, 240), TextSize = 11f, IsAntialias = true };
-            using var dimText = new SKPaint { Color = new SKColor(145, 155, 175), TextSize = 10.5f, IsAntialias = true };
-            using var badgeBg = new SKPaint { Color = new SKColor(42, 50, 68), IsAntialias = true };
-            using var badgeTxt = new SKPaint { Color = new SKColor(148, 163, 184), TextSize = 9.5f, IsAntialias = true, TextAlign = SKTextAlign.Center };
-            using var chevPaint = new SKPaint { Color = new SKColor(148, 163, 184), IsAntialias = true };
-            using var treeLine = new SKPaint { Color = new SKColor(52, 62, 82), StrokeWidth = 1f };
-            using var rowLine = new SKPaint { Color = new SKColor(32, 36, 46), StrokeWidth = 1f };
+            using var masterBg = new SKPaint { Color = ThemeColors.Neutral(33, 40, 56) };
+            using var textPaint = new SKPaint { Color = ThemeColors.Neutral(218, 226, 240), TextSize = 11f, IsAntialias = true };
+            using var dimText = new SKPaint { Color = ThemeColors.Neutral(145, 155, 175), TextSize = 10.5f, IsAntialias = true };
+            using var badgeBg = new SKPaint { Color = ThemeColors.Neutral(42, 50, 68), IsAntialias = true };
+            using var badgeTxt = new SKPaint { Color = ThemeColors.Neutral(148, 163, 184), TextSize = 9.5f, IsAntialias = true, TextAlign = SKTextAlign.Center };
+            using var chevPaint = new SKPaint { Color = ThemeColors.Neutral(148, 163, 184), IsAntialias = true };
+            using var treeLine = new SKPaint { Color = ThemeColors.Neutral(52, 62, 82), StrokeWidth = 1f };
+            using var rowLine = new SKPaint { Color = ThemeColors.Neutral(32, 36, 46), StrokeWidth = 1f };
 
             for (int i = 0; i < _owner._rows.Count; i++)
             {
@@ -2340,7 +2341,7 @@ public sealed partial class TimelinePanelControl : Control
 
                 if (row.Kind == RowKind.MotionTrack && row.Motion is { } gm)
                 {
-                    using var fxTxt = new SKPaint { Color = gm.Enabled ? new SKColor(251, 191, 36) : new SKColor(120, 113, 108), TextSize = 11f, IsAntialias = true, FakeBoldText = true };
+                    using var fxTxt = new SKPaint { Color = gm.Enabled ? new SKColor(251, 191, 36) : new SKColor(168, 162, 158), TextSize = 11f, IsAntialias = true, FakeBoldText = true };
                     canvas.Save();
                     canvas.ClipRect(new SKRect(8f, y, GutterWidth - 36f, y + RowHeight));
                     canvas.DrawText(row.Label, 10f, y + 15f, fxTxt);
@@ -2442,7 +2443,7 @@ public sealed partial class TimelinePanelControl : Control
                             : isAnySel
                                 ? new SKColor(251, 191, 36)
                                 : row.Kind == RowKind.Master
-                                    ? new SKColor(148, 163, 184)
+                                    ? ThemeColors.Neutral(148, 163, 184)
                                     : row.Timeline is SlotAttachmentTimeline satRow
                                         ? (f < satRow.AttachmentNames.Length && string.IsNullOrEmpty(satRow.AttachmentNames[f])
                                             ? new SKColor(248, 113, 113)
@@ -2450,7 +2451,7 @@ public sealed partial class TimelinePanelControl : Control
                                         : row.Timeline is SlotColorTimeline
                                             ? new SKColor(167, 139, 250)
                                             : row.Kind is RowKind.OtherGroup or RowKind.OtherChannel
-                                                ? new SKColor(100, 116, 139)
+                                                ? ThemeColors.Neutral(100, 116, 139)
                                                 : curve switch
                                                 {
                                                     CurveType.Bezier => new SKColor(192, 132, 252),
@@ -2560,7 +2561,7 @@ public sealed partial class TimelinePanelControl : Control
                 bool isSel = ReferenceEquals(clip, _owner._selectedMediaClip);
 
                 barFill.Color = !clip.Enabled
-                    ? new SKColor(51, 65, 85, 145)
+                    ? ThemeColors.Neutral(51, 65, 85, 145)
                     : isSel
                         ? new SKColor(13, 148, 136, 235)
                         : new SKColor(17, 94, 89, 220);
@@ -2629,7 +2630,7 @@ public sealed partial class TimelinePanelControl : Control
 
             var allBoneTls = _owner.GetVisibleBoneTimelines().ToList();
             using var selBg = new SKPaint { Color = new SKColor(56, 189, 248, 38) };
-            using var labelPaint = new SKPaint { Color = new SKColor(210, 218, 232), TextSize = 11f, IsAntialias = true };
+            using var labelPaint = new SKPaint { Color = ThemeColors.Neutral(210, 218, 232), TextSize = 11f, IsAntialias = true };
 
             canvas.Save();
             canvas.ClipRect(new SKRect(0, RulerHeight, GutterWidth - 2, h));
@@ -2653,9 +2654,9 @@ public sealed partial class TimelinePanelControl : Control
             canvas.Save();
             canvas.ClipRect(new SKRect(GutterWidth, RulerHeight, w, h));
 
-            using var hGrid = new SKPaint { Color = new SKColor(34, 38, 50), StrokeWidth = 1f };
-            using var zeroLine = new SKPaint { Color = new SKColor(75, 85, 110), StrokeWidth = 1.2f };
-            using var valLbl = new SKPaint { Color = new SKColor(135, 145, 165), TextSize = 9.5f, IsAntialias = true };
+            using var hGrid = new SKPaint { Color = ThemeColors.Neutral(34, 38, 50), StrokeWidth = 1f };
+            using var zeroLine = new SKPaint { Color = ThemeColors.Neutral(75, 85, 110), StrokeWidth = 1.2f };
+            using var valLbl = new SKPaint { Color = ThemeColors.Neutral(135, 145, 165), TextSize = 9.5f, IsAntialias = true };
 
             for (int g = 0; g <= 4; g++)
             {
@@ -2720,7 +2721,7 @@ public sealed partial class TimelinePanelControl : Control
                     }
                     canvas.DrawPath(path, curvePaint);
 
-                    using var armPaint = new SKPaint { Color = new SKColor(226, 232, 240, 130), StrokeWidth = 1.2f, IsAntialias = true };
+                    using var armPaint = new SKPaint { Color = ThemeColors.Neutral(226, 232, 240, 130), StrokeWidth = 1.2f, IsAntialias = true };
                     using var handleFill = new SKPaint { Color = new SKColor(192, 132, 252), IsAntialias = true };
                     for (int seg = 0; seg < tl.Times.Length - 1; seg++)
                     {

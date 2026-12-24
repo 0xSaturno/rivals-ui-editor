@@ -8,6 +8,14 @@
   <!-- are provided by Kari.UI (KariTheme).                                    -->
   <!-- ======================================================================= -->
 
+  <Styles.Resources>
+    <!-- See-through panels over the viewport, over a busy page and over pictures -->
+    <SolidColorBrush x:Key="EditorGlass" Color="{DynamicResource KariSurface2Color}" Opacity="0.83" />
+    <SolidColorBrush x:Key="EditorNotice" Color="{DynamicResource KariSurface0Color}" Opacity="0.83" />
+    <SolidColorBrush x:Key="EditorImageBadge" Color="{DynamicResource KariSurface1Color}" Opacity="0.7" />
+    <SolidColorBrush x:Key="EditorImageBadgeHover" Color="{DynamicResource KariListRowHoverColor}" Opacity="0.85" />
+  </Styles.Resources>
+
   <!-- Authoring Tool Strip Domain Color Groups (extends Kari.UI iconTool) -->
 
   <!-- Group 2A: Mesh & Weights (Soft Teal) -->
@@ -36,7 +44,7 @@
   </Style>
   <Style Selector="Button.iconTool.toolRig.active /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.iconTool.toolRig:checked /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#28F59E0B" />
-    <Setter Property="BorderBrush" Value="#88F59E0B" />
+    <Setter Property="BorderBrush" Value="#B0F59E0B" />
     <Setter Property="Foreground" Value="#FCD34D" />
   </Style>
 
@@ -51,13 +59,13 @@
   </Style>
   <Style Selector="ToggleButton.iconTool.toolRecord:checked /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#30EF4444" />
-    <Setter Property="BorderBrush" Value="#AAEF4444" />
+    <Setter Property="BorderBrush" Value="#EF4444" />
     <Setter Property="Foreground" Value="#FCA5A5" />
   </Style>
 
   <!-- Group 3B: Auto-IK Chain Toggle (Violet, matches IK Depth pill) -->
   <Style Selector="ToggleButton.iconTool.toolIk">
-    <Setter Property="Foreground" Value="#B8A78BFA" />
+    <Setter Property="Foreground" Value="#A78BFA" />
   </Style>
   <Style Selector="ToggleButton.iconTool.toolIk:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#1C8B5CF6" />
@@ -87,8 +95,8 @@
 
   <!-- Recessed Capsule Container (used for Left Dock Toggles / Mark Controls) -->
   <Style Selector="Border.transportDeck">
-    <Setter Property="Background" Value="#111520" />
-    <Setter Property="BorderBrush" Value="#252E42" />
+    <Setter Property="Background" Value="{DynamicResource KariSurface1}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariBorderSubtle}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="3,2" />
@@ -104,7 +112,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="#8E9DB5" />
+    <Setter Property="Foreground" Value="{DynamicResource KariTextNavMuted}" />
   </Style>
   <Style Selector="Button.dockToggleBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.dockToggleBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#1BFFFFFF" />
@@ -137,7 +145,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="#8E9DB5" />
+    <Setter Property="Foreground" Value="{DynamicResource KariTextNavMuted}" />
   </Style>
   <Style Selector="Button.transportBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.transportBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#16FFFFFF" />
@@ -205,7 +213,7 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Background" Value="{DynamicResource KariOverlaySubtle}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource KariOverlayChipHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariButtonBorder}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Button.curveBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -224,7 +232,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="#8E9DB5" />
+    <Setter Property="Foreground" Value="{DynamicResource KariTextNavMuted}" />
   </Style>
   <Style Selector="Button.modeSegBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource KariOverlayHoverSoft}" />
@@ -243,7 +251,7 @@
   </Style>
   <Style Selector="Button.modeSegBtn.rigMode.active /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#2CF59E0B" />
-    <Setter Property="BorderBrush" Value="#88F59E0B" />
+    <Setter Property="BorderBrush" Value="#B0F59E0B" />
     <Setter Property="Foreground" Value="#FCD34D" />
   </Style>
   <Style Selector="Button.modeSegBtn.rigMode.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -276,12 +284,12 @@
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Border.heroIconFrame">
-    <Setter Property="BorderBrush" Value="#364158" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariBorderControl}" />
     <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Button.heroFilterChip:pointerover Border.heroIconFrame">
-    <Setter Property="BorderBrush" Value="#7C92B8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariCheckBoxBorderHover}" />
     <Setter Property="BorderThickness" Value="1.5" />
   </Style>
   <Style Selector="Button.heroFilterChip.active">
@@ -303,8 +311,8 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Background" Value="#1A1E29" />
-    <Setter Property="BorderBrush" Value="#2A3142" />
+    <Setter Property="Background" Value="{DynamicResource KariInputBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariButtonBorder}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -313,11 +321,11 @@
     <Setter Property="kari:KariSweepEffect.Enabled" Value="True" />
   </Style>
   <Style Selector="Button.explorerCard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#202636" />
-    <Setter Property="BorderBrush" Value="#4B5C7E" />
+    <Setter Property="Background" Value="{DynamicResource KariInputBgHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariBorderHover}" />
   </Style>
   <Style Selector="Button.explorerCard:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#1D2331" />
+    <Setter Property="Background" Value="{DynamicResource KariInputBgFocus}" />
     <Setter Property="BorderBrush" Value="{DynamicResource KariAccent}" />
   </Style>
 
@@ -344,16 +352,16 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="CornerRadius" Value="5" />
-    <Setter Property="Background" Value="#99111827" />
+    <Setter Property="Background" Value="{DynamicResource EditorImageBadge}" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Button.favoriteStarBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#CC1E293B" />
-    <Setter Property="BorderBrush" Value="#475569" />
+    <Setter Property="Background" Value="{DynamicResource EditorImageBadgeHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KariBorderHover}" />
   </Style>
   <Style Selector="Button.favoriteStarBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#E61E293B" />
+    <Setter Property="Background" Value="{DynamicResource EditorImageBadgeHover}" />
     <Setter Property="BorderBrush" Value="#FBBF24" />
   </Style>
 

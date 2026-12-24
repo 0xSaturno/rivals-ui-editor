@@ -12,6 +12,7 @@ using Avalonia.Skia;
 using RivalsUIEditor.Core.Editing;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
+using RivalsUIEditor.App.Services;
 using SkiaSharp;
 using RigRenderOptions = RivalsUIEditor.Core.Runtime.RenderOptions;
 
@@ -204,25 +205,6 @@ public sealed partial class NameplateViewportControl : Control
     /// while preserving smooth pan, zoom, and double-click Zoom-to-Fit.
     /// </summary>
     public bool IsReadOnlyPreview { get; set; }
-
-    // Pre-baked 40x40 checkerboard shader so background renders in 1 draw call
-    private static readonly Lazy<SKPaint> CheckerPaint = new(() =>
-    {
-        const int tile = 20;
-        var info = new SKImageInfo(tile * 2, tile * 2, SKColorType.Rgba8888, SKAlphaType.Opaque);
-        using var surface = SKSurface.Create(info);
-        var c = surface.Canvas;
-        c.Clear(new SKColor(24, 26, 32));
-        using var p2 = new SKPaint { Color = new SKColor(31, 34, 42) };
-        c.DrawRect(tile, 0, tile, tile, p2);
-        c.DrawRect(0, tile, tile, tile, p2);
-        using var img = surface.Snapshot();
-        var shader = img.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat);
-        return new SKPaint { Shader = shader };
-    });
-    private static readonly SKPaint BgBlackPaint = new() { Color = new SKColor(8, 9, 12) };
-    private static readonly SKPaint BgDarkPaint = new() { Color = new SKColor(22, 24, 31) };
-    private static readonly SKPaint BgLightPaint = new() { Color = new SKColor(225, 228, 235) };
 
     public event Action<RenderMetrics, float, double>? FrameRendered;
     public event Action<int>? BonePicked;
@@ -2491,18 +2473,18 @@ public sealed partial class NameplateViewportControl : Control
             // Center draggable pill grip
             float cy = h * 0.5f;
             var grip = new SKRect(splitX - 11f, cy - 22f, splitX + 11f, cy + 22f);
-            using var gripFill = new SKPaint { Color = new SKColor(15, 23, 42, 235), IsAntialias = true };
+            using var gripFill = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 235), IsAntialias = true };
             using var gripStroke = new SKPaint { Color = new SKColor(56, 189, 248), Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, IsAntialias = true };
             canvas.DrawRoundRect(grip, 8f, 8f, gripFill);
             canvas.DrawRoundRect(grip, 8f, 8f, gripStroke);
-            using var arrowPaint = new SKPaint { Color = new SKColor(226, 232, 240), StrokeWidth = 1.6f, IsAntialias = true };
+            using var arrowPaint = new SKPaint { Color = ThemeColors.Neutral(226, 232, 240), StrokeWidth = 1.6f, IsAntialias = true };
             canvas.DrawLine(splitX - 4f, cy - 5f, splitX - 7f, cy, arrowPaint);
             canvas.DrawLine(splitX - 7f, cy, splitX - 4f, cy + 5f, arrowPaint);
             canvas.DrawLine(splitX + 4f, cy - 5f, splitX + 7f, cy, arrowPaint);
             canvas.DrawLine(splitX + 7f, cy, splitX + 4f, cy + 5f, arrowPaint);
 
             // VANILLA / EDITED corner labels near the divider
-            using var tagBg = new SKPaint { Color = new SKColor(15, 20, 30, 215), IsAntialias = true };
+            using var tagBg = new SKPaint { Color = ThemeColors.Neutral(15, 20, 30, 215), IsAntialias = true };
             using var txtVan = new SKPaint { Color = new SKColor(244, 114, 182), TextSize = 10.5f, IsAntialias = true, FakeBoldText = true };
             using var txtEd = new SKPaint { Color = new SKColor(56, 189, 248), TextSize = 10.5f, IsAntialias = true, FakeBoldText = true };
 
@@ -2526,7 +2508,7 @@ public sealed partial class NameplateViewportControl : Control
             using var txt = new SKPaint { Color = new SKColor(244, 114, 182), TextSize = 11f, IsAntialias = true };
             float tw = txt.MeasureText(lbl);
             var r = new SKRect(w * 0.5f - tw * 0.5f - 10f, 14f, w * 0.5f + tw * 0.5f + 10f, 36f);
-            using var bg = new SKPaint { Color = new SKColor(15, 20, 30, 220), IsAntialias = true };
+            using var bg = new SKPaint { Color = ThemeColors.Neutral(15, 20, 30, 220), IsAntialias = true };
             using var border = new SKPaint { Color = new SKColor(244, 114, 182, 165), Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f, IsAntialias = true };
             canvas.DrawRoundRect(r, 6f, 6f, bg);
             canvas.DrawRoundRect(r, 6f, 6f, border);
@@ -2583,7 +2565,7 @@ public sealed partial class NameplateViewportControl : Control
             }
 
             using var pivotFill = new SKPaint { Color = new SKColor(251, 191, 36, 230), IsAntialias = true };
-            using var pivotStroke = new SKPaint { Color = new SKColor(15, 23, 42, 230), Style = SKPaintStyle.Stroke, StrokeWidth = 2f, IsAntialias = true };
+            using var pivotStroke = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 230), Style = SKPaintStyle.Stroke, StrokeWidth = 2f, IsAntialias = true };
 
             if (isMulti && multiBones != null)
             {
@@ -2642,7 +2624,7 @@ public sealed partial class NameplateViewportControl : Control
                     using var tp = new SKPaint { Color = new SKColor(125, 211, 252), TextSize = 10.5f, IsAntialias = true, Typeface = SKTypeface.FromFamilyName("Segoe UI") };
                     float tw = tp.MeasureText(lbl);
                     var r = new SKRect(ox + 14, oy - 22, ox + 26 + tw, oy - 4);
-                    using var bg = new SKPaint { Color = new SKColor(15, 23, 42, 220), IsAntialias = true };
+                    using var bg = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 220), IsAntialias = true };
                     using var bd = new SKPaint { Color = new SKColor(56, 189, 248, 160), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
                     canvas.DrawRoundRect(r, 4, 4, bg);
                     canvas.DrawRoundRect(r, 4, 4, bd);
@@ -2754,7 +2736,7 @@ public sealed partial class NameplateViewportControl : Control
                 };
                 float tw = textPaint.MeasureText(_dragHudText);
                 var bgRect = new SKRect(ox + 16, oy - 34, ox + 30 + tw, oy - 12);
-                using var bgPaint = new SKPaint { Color = new SKColor(15, 23, 42, 225), IsAntialias = true };
+                using var bgPaint = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 225), IsAntialias = true };
                 canvas.DrawRoundRect(bgRect, 5, 5, bgPaint);
                 canvas.DrawText(_dragHudText, ox + 23, oy - 19, textPaint);
             }
@@ -2938,7 +2920,7 @@ public sealed partial class NameplateViewportControl : Control
             using var haloPaint = new SKPaint
             {
                 Style = SKPaintStyle.Stroke,
-                Color = new SKColor(8, 12, 20, 175),
+                Color = ThemeColors.Neutral(8, 12, 20, 175),
                 StrokeWidth = 3.6f,
                 StrokeJoin = SKStrokeJoin.Round,
                 IsAntialias = true
@@ -2969,7 +2951,7 @@ public sealed partial class NameplateViewportControl : Control
             // Crisp corner handles on quad RegionAttachments
             if (cornerHandles != null)
             {
-                using var hFill = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(241, 245, 249, 245), IsAntialias = true };
+                using var hFill = new SKPaint { Style = SKPaintStyle.Fill, Color = ThemeColors.Neutral(241, 245, 249, 245), IsAntialias = true };
                 using var hStroke = new SKPaint { Style = SKPaintStyle.Stroke, Color = accent, StrokeWidth = 1.4f, IsAntialias = true };
                 for (int i = 0; i < cornerHandles.Length; i++)
                 {
@@ -2999,7 +2981,7 @@ public sealed partial class NameplateViewportControl : Control
             if (py < 8f) py = Math.Clamp(minY + 6f, 8f, Math.Max(8f, vh - pillH - 8f));
 
             var pill = new SKRect(px, py, px + pillW, py + pillH);
-            using var pillBg = new SKPaint { Style = SKPaintStyle.Fill, Color = new SKColor(15, 20, 32, 225), IsAntialias = true };
+            using var pillBg = new SKPaint { Style = SKPaintStyle.Fill, Color = ThemeColors.Neutral(15, 20, 32, 225), IsAntialias = true };
             using var pillBorder = new SKPaint { Style = SKPaintStyle.Stroke, Color = accent.WithAlpha(185), StrokeWidth = 1f, IsAntialias = true };
             canvas.DrawRoundRect(pill, 4f, 4f, pillBg);
             canvas.DrawRoundRect(pill, 4f, 4f, pillBorder);
@@ -3099,7 +3081,7 @@ public sealed partial class NameplateViewportControl : Control
                     {
                         using var vFill = new SKPaint { Color = new SKColor(253, 224, 71), IsAntialias = true };
                         using var vIntFill = new SKPaint { Color = new SKColor(56, 189, 248), IsAntialias = true };
-                        using var vStroke = new SKPaint { Color = new SKColor(15, 23, 42), Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, IsAntialias = true };
+                        using var vStroke = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42), Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, IsAntialias = true };
                         for (int i = 0; i < vCount; i++)
                         {
                             var p = screenPts[i];
@@ -3119,14 +3101,14 @@ public sealed partial class NameplateViewportControl : Control
                             b.LocalToWorld(b.Data.Length, 0f, out float tipX, out float tipY);
                             SKPoint from = W2S(b.WorldX, b.WorldY, vw, vh), to = W2S(tipX, tipY, vw, vh);
                             boneLine.Color = BoneColor(bone);
-                            boneBack.Color = bone == _options.SelectedBoneIndex ? SKColors.White : new SKColor(15, 23, 42);
+                            boneBack.Color = bone == _options.SelectedBoneIndex ? SKColors.White : ThemeColors.Neutral(15, 23, 42);
                             canvas.DrawLine(from, to, boneBack);
                             canvas.DrawCircle(from, 7f, boneBack);
                             canvas.DrawLine(from, to, boneLine);
                             canvas.DrawCircle(from, 5f, boneLine);
                         }
 
-                        using var pieStroke = new SKPaint { Color = new SKColor(15, 23, 42, 225), Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f, IsAntialias = true };
+                        using var pieStroke = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42, 225), Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f, IsAntialias = true };
                         using var pieFill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
                         for (int i = 0; i < vCount; i++)
                         {
@@ -3192,12 +3174,12 @@ public sealed partial class NameplateViewportControl : Control
                 accent = new SKColor(248, 113, 113);
             }
 
-            using var txtPaint = new SKPaint { Color = new SKColor(241, 245, 249), TextSize = 11.5f, IsAntialias = true };
+            using var txtPaint = new SKPaint { Color = ThemeColors.Neutral(241, 245, 249), TextSize = 11.5f, IsAntialias = true };
             float tw = txtPaint.MeasureText(badgeText);
             float bx = MathF.Max(12f, vw - tw - 34f);
             float by = 52f; // below the floating toolbar
             var pill = new SKRect(bx, by, bx + tw + 22f, by + 24f);
-            using var pillBg = new SKPaint { Color = new SKColor(15, 20, 30, 225), IsAntialias = true };
+            using var pillBg = new SKPaint { Color = ThemeColors.Neutral(15, 20, 30, 225), IsAntialias = true };
             using var pillBorder = new SKPaint { Color = accent.WithAlpha(185), Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f, IsAntialias = true };
             canvas.DrawRoundRect(pill, 6f, 6f, pillBg);
             canvas.DrawRoundRect(pill, 6f, 6f, pillBorder);
@@ -3301,21 +3283,25 @@ public sealed partial class NameplateViewportControl : Control
 
         private static void DrawBackground(SKCanvas canvas, float w, float h, ViewportBackgroundMode mode)
         {
-            var paint = mode switch
+            using var plain = new SKPaint
             {
-                ViewportBackgroundMode.Black => BgBlackPaint,
-                ViewportBackgroundMode.Dark => BgDarkPaint,
-                ViewportBackgroundMode.Light => BgLightPaint,
-                _ => CheckerPaint.Value
+                Color = mode switch
+                {
+                    ViewportBackgroundMode.Black => ThemeColors.Neutral(8, 9, 12),
+                    ViewportBackgroundMode.Light => ThemeColors.Neutral(225, 228, 235),
+                    _ => ThemeColors.Neutral(22, 24, 31)
+                }
             };
-            canvas.DrawRect(0, 0, w, h, paint);
+            canvas.DrawRect(0, 0, w, h, mode is ViewportBackgroundMode.Black or ViewportBackgroundMode.Dark or ViewportBackgroundMode.Light
+                ? plain
+                : ThemeColors.Checker(ThemeColors.Neutral(24, 26, 32), ThemeColors.Neutral(31, 34, 42), 20));
         }
 
         private static void DrawEmptyPlaceholder(SKCanvas canvas, float w, float h)
         {
             using var paint = new SKPaint
             {
-                Color = new SKColor(140, 150, 170, 180),
+                Color = ThemeColors.Neutral(140, 150, 170, 180),
                 TextSize = 15f,
                 IsAntialias = true,
                 TextAlign = SKTextAlign.Center

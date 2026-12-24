@@ -8,17 +8,17 @@
                  ShowAsDialog="True"
                  Width="700" Height="620"
                  CanResize="False"
-                 Background="#0E1118"
+                 Background="{DynamicResource KariSurface0}"
                  WindowStartupLocation="CenterOwner">
 
-  <DockPanel Background="#0E1118">
+  <DockPanel Background="{DynamicResource KariSurface0}">
 
     <!-- =================================================================== -->
     <!-- STICKY BOTTOM ACTION FOOTER                                         -->
     <!-- =================================================================== -->
     <Border DockPanel.Dock="Bottom"
-            Background="#131720"
-            BorderBrush="#252C3E"
+            Background="{DynamicResource KariSurface1}"
+            BorderBrush="{DynamicResource KariBorderSubtle}"
             BorderThickness="0,1,0,0"
             Padding="20,12">
       <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
@@ -41,7 +41,13 @@
         <kari:KariCard Header="Appearance"
                        Icon="{StaticResource KariIcon.Palette}"
                        Padding="14,13">
-          <kari:KariAccentPicker x:Name="AccentPicker" />
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Base colors" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource KariTextPrimary}" VerticalAlignment="Center" />
+              <ListBox x:Name="ToneList" Grid.Column="1" Classes="chips" AutomationProperties.Name="Base colors" />
+            </Grid>
+            <kari:KariAccentPicker x:Name="AccentPicker" />
+          </StackPanel>
         </kari:KariCard>
 
         <!-- 2. GAME PACKAGES CARD -->
@@ -62,16 +68,16 @@
               </Button>
               <Button Grid.Column="2" Classes="studioBtn" Padding="10,6" Click="OnBrowsePaksClick">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="#94A3B8" />
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariTextMuted}" />
                   <TextBlock Text="Browse..." FontSize="11.5" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
             </Grid>
 
             <Border x:Name="PaksFeedbackBox" IsVisible="False"
-                    Background="#101521" BorderBrush="#242C3E" BorderThickness="1"
+                    Background="{DynamicResource KariSurface1}" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="1"
                     CornerRadius="6" Padding="9,6">
-              <TextBlock x:Name="PaksStatusText" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+              <TextBlock x:Name="PaksStatusText" FontSize="11" Foreground="{DynamicResource KariTextSecondary}" TextWrapping="Wrap" />
             </Border>
           </StackPanel>
         </kari:KariCard>
@@ -96,19 +102,19 @@
               </Button>
               <Button Grid.Column="2" Classes="studioBtn" Padding="10,6" Click="OnBrowseUsmapClick">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="#94A3B8" />
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariTextMuted}" />
                   <TextBlock Text="Browse..." FontSize="11.5" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
             </Grid>
 
             <Border x:Name="UsmapFeedbackBox" IsVisible="False"
-                    Background="#101521" BorderBrush="#242C3E" BorderThickness="1"
+                    Background="{DynamicResource KariSurface1}" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="1"
                     CornerRadius="6" Padding="9,6">
-              <TextBlock x:Name="UsmapStatusText" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" />
+              <TextBlock x:Name="UsmapStatusText" FontSize="11" Foreground="{DynamicResource KariTextSecondary}" TextWrapping="Wrap" />
             </Border>
 
-            <Border Height="1" Background="#1E2536" Margin="0,2" />
+            <Border Height="1" Background="{DynamicResource KariBorderSubtle}" Margin="0,2" />
 
             <CheckBox x:Name="AutoFetchUsmapCheck"
                       Content="Auto-fetch latest mappings on startup" />
@@ -121,8 +127,8 @@
                        Padding="14,13">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="Local Thumbnail Cache" FontSize="11.5" FontWeight="Medium" Foreground="#E2E8F0" />
-              <TextBlock x:Name="CacheInfoText" Text="Calculating cache size..." FontSize="10.5" Foreground="#64748B" />
+              <TextBlock Text="Local Thumbnail Cache" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource KariTextPrimary}" />
+              <TextBlock x:Name="CacheInfoText" Text="Calculating cache size..." FontSize="10.5" Foreground="{DynamicResource KariTextPlaceholder}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Button x:Name="ClearCacheBtn" Classes="studioBtn danger" Padding="10,5" Click="OnClearCacheClick">
@@ -133,7 +139,7 @@
               </Button>
               <Button Classes="studioBtn" Padding="10,5" Click="OnOpenConfigFolderClick">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="#94A3B8" />
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariTextMuted}" />
                   <TextBlock Text="Config Folder" FontSize="11" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>

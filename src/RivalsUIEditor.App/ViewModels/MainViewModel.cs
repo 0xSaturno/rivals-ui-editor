@@ -2010,6 +2010,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RefreshSlotThumbnails();
     }
 
+    /// <summary>Thumbnails have the theme's background baked in.</summary>
+    public void RefreshThumbnailsAfterThemeChange()
+    {
+        foreach (var card in _allCards) card.Thumbnail = null;
+        ApplyExplorerFilter();
+        RefreshSlotThumbnails();
+        SyncSelectedBoneInspector();
+        SyncSelectedSlotInspector();
+    }
+
     public void RefreshSlotThumbnails()
     {
         if (CurrentDocument == null || CurrentRigState == null) return;

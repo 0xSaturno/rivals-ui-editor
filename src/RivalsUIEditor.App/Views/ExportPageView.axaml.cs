@@ -727,14 +727,12 @@ public partial class ExportPageView : UserControl
             TimeRangeExpander.IsExpanded = true;
 
         TrimToWorkAreaCheck.IsEnabled = hasCustom;
+        MonitorRangePill.Classes.Set("trimmed", hasCustom && ShouldTrimToWorkArea);
         if (!hasCustom)
         {
             double fullDur = _vm?.EffectiveLoopEnd ?? 0;
             TimeRangeHeaderSummary.Text = $"Full ({fullDur:0.00}s)";
             MonitorRangeText.Text = $"Full · {fullDur:0.00}s";
-            MonitorRangePill.Background = new SolidColorBrush(Color.Parse("#1A2233"));
-            MonitorRangePill.BorderBrush = new SolidColorBrush(Color.Parse("#2E3A54"));
-            MonitorRangeText.Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"));
         }
         else
         {
@@ -746,9 +744,6 @@ public partial class ExportPageView : UserControl
             MonitorRangeText.Text = trimming
                 ? $"In {_boundDoc.WorkAreaStart:0.00}s → Out {_boundDoc.WorkAreaEnd:0.00}s"
                 : $"Full · {(_vm?.EffectiveLoopEnd ?? 0):0.00}s";
-            MonitorRangePill.Background = new SolidColorBrush(Color.Parse(trimming ? "#1814B8A6" : "#1A2233"));
-            MonitorRangePill.BorderBrush = new SolidColorBrush(Color.Parse(trimming ? "#552DD4BF" : "#2E3A54"));
-            MonitorRangeText.Foreground = new SolidColorBrush(Color.Parse(trimming ? "#5EEAD4" : "#CBD5E1"));
         }
     }
 
