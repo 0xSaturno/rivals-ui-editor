@@ -17,6 +17,12 @@ using RivalsUIEditor.Core.Runtime;
 
 namespace RivalsUIEditor.App.ViewModels;
 
+public sealed partial class HistoryStepViewModel : ObservableObject
+{
+    [ObservableProperty] private string _text = "";
+    [ObservableProperty] private bool _isUndone;
+}
+
 public sealed partial class MainViewModel
 {
     public CommandStack UndoStack { get; } = new();
@@ -160,7 +166,41 @@ public sealed partial class MainViewModel
             UndoTooltip = UndoStack.UndoDescription != null ? $"Undo: {UndoStack.UndoDescription} (Ctrl+Z)" : "Undo (Ctrl+Z)";
             RedoTooltip = UndoStack.RedoDescription != null ? $"Redo: {UndoStack.RedoDescription} (Ctrl+Y)" : "Redo (Ctrl+Y)";
             OnPropertyChanged(nameof(ShowCompareButton));
+            RefreshHistory();
         };
+    }
+
+    [ObservableProperty] private bool _showHistory;
+
+    /// <summary>The state before the first step, then every step that can be undone or redone.</summary>
+    public ObservableCollection<HistoryStepViewModel> HistorySteps { get; } = [new() { Text = "Start" }];
+
+    /// <summary>The step the document is at. Setting it undoes or redoes everything in between.</summary>
+    public int HistoryIndex
+    {
+        get => UndoStack.UndoCount;
+        set
+        {
+            if (value < 0 || value >= HistorySteps.Count || value == UndoStack.UndoCount) return;
+            ClearRigLiveDragBaseline(restore: true);
+            UndoStack.GoTo(value);
+            AfterDocumentMutated($"History: {HistorySteps[value].Text}");
+        }
+    }
+
+    // Updates the rows in place, so the list keeps its focus and scroll position
+    private void RefreshHistory()
+    {
+        int count = 1;
+        foreach (var step in UndoStack.Steps)
+        {
+            if (count == HistorySteps.Count) HistorySteps.Add(new());
+            HistorySteps[count++].Text = step.Description;
+        }
+        while (HistorySteps.Count > count) HistorySteps.RemoveAt(HistorySteps.Count - 1);
+        for (int i = 0; i < count; i++)
+            HistorySteps[i].IsUndone = i > UndoStack.UndoCount;
+        OnPropertyChanged(nameof(HistoryIndex));
     }
 
     private void InitializeAuthoringForDocument()

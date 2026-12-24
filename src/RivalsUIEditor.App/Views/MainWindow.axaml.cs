@@ -137,8 +137,12 @@ public partial class MainWindow : KariWindow
         Opened += OnWindowOpened;
         Closed += (_, _) => _running = false;
         KeyDown += OnMainKeyDown;
-        AddHandler(KeyDownEvent, (_, e) => ShortcutsOverlay.HandlePreviewKey(e), RoutingStrategies.Tunnel);
-        AddHandler(KeyDownEvent, OnPreviewSpace, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (sender, e) => // one handler, because tunnel handlers of the same control run last to first
+        {
+            HandlePreviewPaletteKey(e);
+            ShortcutsOverlay.HandlePreviewKey(e);
+            OnPreviewSpace(sender, e);
+        }, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewSpace, RoutingStrategies.Tunnel); // buttons click on release
     }
 
@@ -147,6 +151,7 @@ public partial class MainWindow : KariWindow
         if (DataContext is MainViewModel vm)
         {
             _vm = vm;
+            CommandPalette.Commands = BuildCommands(vm);
             vm.ConfirmUnsavedChanges = ConfirmUnsavedChangesAsync;
             vm.UiTextures.ConfirmDiscardEdits = ConfirmDiscardTextureEditsAsync;
             vm.RigStateChanged += (state, zoomToFit) =>
@@ -1714,7 +1719,7 @@ public partial class MainWindow : KariWindow
     }
 
     // =========================================================================
-    // Keyboard Shortcuts (docs/04 §10). Update the F1 list in ShortcutsOverlay.axaml.cs when changing these.
+    // Keyboard Shortcuts (docs/04 §10). Update ShortcutsOverlay.axaml.cs (F1) and MainWindow.Commands.cs (F3) when changing these.
     // =========================================================================
 
     private void OnShowShortcutsClick(object? sender, RoutedEventArgs e) => ShortcutsOverlay.Toggle();
@@ -1728,6 +1733,28 @@ public partial class MainWindow : KariWindow
         if (e.RoutedEvent == KeyUpEvent) return;
         if (_vm.IsEditingUiTexture) _vm.UiTextures.TogglePlayPause();
         else _vm.TogglePlayPause();
+    }
+
+    private void SelectAllKeyframes()
+    {
+        int count = TimelineControl.SelectAllVisibleKeys();
+        _vm?.ShowToast("TIMELINE", count > 0 ? $"Selected all {count} keyframe(s)" : "No keyframes to select", ToastKind.Info, 1600);
+    }
+
+    private bool CopyKeyframes()
+    {
+        int copied = TimelineControl.CopySelectedKeys();
+        if (copied == 0 || _vm == null) return false;
+        _vm.StatusText = $"Copied {copied} keyframe(s) to timeline clipboard.";
+        _vm.ShowToast("TIMELINE", $"Copied {copied} keyframe(s)", ToastKind.Info, 1500);
+        return true;
+    }
+
+    private void ToggleHudStats()
+    {
+        if (_vm == null) return;
+        _vm.ShowHudStats = !_vm.ShowHudStats;
+        _vm.ShowToast("STATS", _vm.ShowHudStats ? "FPS and triangle counts shown" : "FPS and triangle counts hidden", ToastKind.Info, 1400);
     }
 
     private void OnMainKeyDown(object? sender, KeyEventArgs e)
@@ -1833,18 +1860,14 @@ public partial class MainWindow : KariWindow
         }
         if (e.Key == Key.A && mods == KeyModifiers.Control && TimelineControl.IsPointerOver)
         {
-            int count = TimelineControl.SelectAllVisibleKeys();
-            _vm.ShowToast("TIMELINE", count > 0 ? $"Selected all {count} keyframe(s)" : "No keyframes to select", ToastKind.Info, 1600);
+            SelectAllKeyframes();
             e.Handled = true;
             return;
         }
         if (e.Key == Key.C && mods == KeyModifiers.Control && _vm.IsSpineEditorView && !_vm.IsRigMode)
         {
-            int copied = TimelineControl.CopySelectedKeys();
-            if (copied > 0)
+            if (CopyKeyframes())
             {
-                _vm.StatusText = $"Copied {copied} keyframe(s) to timeline clipboard.";
-                _vm.ShowToast("TIMELINE", $"Copied {copied} keyframe(s)", ToastKind.Info, 1500);
                 e.Handled = true;
                 return;
             }
@@ -1909,6 +1932,13 @@ public partial class MainWindow : KariWindow
         if (e.Key == Key.J && mods == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             _vm.ResetSelectedBoneToSetupPose();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.F3 && mods == KeyModifiers.Shift)
+        {
+            ToggleHudStats();
             e.Handled = true;
             return;
         }
@@ -1986,11 +2016,6 @@ public partial class MainWindow : KariWindow
                     return;
                 case Key.R:
                     _vm.ShowRulers = !_vm.ShowRulers;
-                    e.Handled = true;
-                    return;
-                case Key.F3:
-                    _vm.ShowHudStats = !_vm.ShowHudStats;
-                    _vm.ShowToast("STATS", _vm.ShowHudStats ? "FPS and triangle counts shown" : "FPS and triangle counts hidden", ToastKind.Info, 1400);
                     e.Handled = true;
                     return;
             }

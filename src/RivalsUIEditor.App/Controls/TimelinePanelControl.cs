@@ -1596,11 +1596,7 @@ public sealed partial class TimelinePanelControl : Control
         }
 
         // Fallback: scrub playhead
-        _dragKind = DragKind.ScrubPlayhead;
-        float t = XToTime(px);
-        PlayheadScrubbed?.Invoke(t);
-        e.Pointer.Capture(this);
-        e.Handled = true;
+        BeginScrubPlayhead(pos, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

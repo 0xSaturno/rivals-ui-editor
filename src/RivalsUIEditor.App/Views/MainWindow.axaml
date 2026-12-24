@@ -60,6 +60,9 @@
               <Button Classes="iconTool" Width="26" Height="24" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{Binding RedoTooltip}">
                 <PathIcon Classes="sm" Data="{StaticResource Icon.Redo}" />
               </Button>
+              <ToggleButton Classes="iconTool" Width="26" Height="24" IsChecked="{Binding ShowHistory}" IsVisible="{Binding IsSpineEditorView}" ToolTip.Tip="History" AutomationProperties.Name="History">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.Clock}" />
+              </ToggleButton>
             </StackPanel>
           </Border>
         </StackPanel>
@@ -841,16 +844,16 @@
                 </StackPanel>
               </Border>
 
-              <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding ViewportOverlayMargin}" Spacing="6">
+              <DockPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding ViewportOverlayMargin}">
               <!-- Rig mode label: the same bone sits somewhere else in the setup pose than at frame 0 -->
-              <Border HorizontalAlignment="Left" IsHitTestVisible="False" IsVisible="{Binding IsRigMode}"
+              <Border DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Left" IsHitTestVisible="False" IsVisible="{Binding IsRigMode}"
                       Background="#D4151923" BorderBrush="#30FFFFFF" BorderThickness="1"
                       CornerRadius="8" Padding="10,5">
                 <TextBlock Text="RIG · Setup pose" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" />
               </Border>
 
               <!-- Floating 3D Multi-Layer Composite Control (Shown when a 3D nameplate is loaded) -->
-              <Border HorizontalAlignment="Left"
+              <Border DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Left"
                       IsVisible="{Binding HasCompositeGroup}"
                       Background="#DC151923" BorderBrush="#66A78BFA" BorderThickness="1"
                       CornerRadius="8" Padding="9,7" MaxWidth="270">
@@ -880,9 +883,32 @@
                   </ItemsControl>
                 </StackPanel>
               </Border>
-              </StackPanel>
 
-              <!-- Floating Bottom-Left Live HUD Metrics (Optional, toggle via dock or F3) -->
+              <!-- Undo history: stays open while you work, click a step to go there -->
+              <Border HorizontalAlignment="Left" VerticalAlignment="Top" Width="230" MaxHeight="340"
+                      IsVisible="{Binding ShowHistory}"
+                      Background="#F0151923" BorderBrush="#30FFFFFF" BorderThickness="1"
+                      CornerRadius="8" Padding="6">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Text="History" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource KariTextMuted}" Margin="6,2,0,6" />
+                  <ListBox x:Name="HistoryList" Classes="orbitList" ItemsSource="{Binding HistorySteps}" SelectedIndex="{Binding HistoryIndex}"
+                           Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="History">
+                    <ListBox.Styles>
+                      <Style Selector="TextBlock.undone">
+                        <Setter Property="Foreground" Value="{DynamicResource KariTextPlaceholder}" />
+                      </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:HistoryStepViewModel">
+                        <TextBlock Classes.undone="{Binding IsUndone}" Text="{Binding Text}" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}" />
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </DockPanel>
+              </Border>
+              </DockPanel>
+
+              <!-- Floating Bottom-Left Live HUD Metrics (Optional, toggle via dock or Shift+F3) -->
               <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="{Binding ViewportOverlayMargin}"
                       Background="#C412151C" BorderBrush="#28FFFFFF" BorderThickness="1"
                       CornerRadius="6" Padding="10,4" IsVisible="{Binding ShowViewportHudOverlay}">
@@ -965,7 +991,7 @@
                           <ToggleButton Classes="dockToggleBtn" IsChecked="{Binding ShowTimelineDock}" ToolTip.Tip="Toggle Dopesheet / Curve Graph Dock">
                             <PathIcon Classes="xs" Data="{StaticResource Icon.TimelineDock}" />
                           </ToggleButton>
-                          <ToggleButton Classes="dockToggleBtn" IsChecked="{Binding ShowHudStats}" ToolTip.Tip="Show FPS and Triangle Counts (F3)">
+                          <ToggleButton Classes="dockToggleBtn" IsChecked="{Binding ShowHudStats}" ToolTip.Tip="Show FPS and Triangle Counts (Shift+F3)">
                             <PathIcon Classes="xs" Data="{StaticResource Icon.HudStats}" />
                           </ToggleButton>
                         </StackPanel>
@@ -2028,5 +2054,8 @@
 
   <!-- F1 keyboard shortcut list -->
   <views:ShortcutsOverlay x:Name="ShortcutsOverlay" />
+
+  <!-- F3 search over all actions, see MainWindow.Commands.cs -->
+  <kari:KariCommandPalette x:Name="CommandPalette" />
   </Panel>
 </kari:KariWindow>

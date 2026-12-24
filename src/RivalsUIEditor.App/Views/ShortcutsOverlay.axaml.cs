@@ -20,6 +20,7 @@ public partial class ShortcutsOverlay : UserControl
         {
             new("General",
                 new("Show or close this list", "F1"),
+                new("Search all actions", "F3"),
                 new("Save project", "Ctrl+S"),
                 new("Save project as", "Ctrl+Shift+S"),
                 new("Open the Export page", "Ctrl+E"),
@@ -45,7 +46,7 @@ public partial class ShortcutsOverlay : UserControl
                 new("Zoom to fit", "Ctrl+Shift+F"),
                 new("Zoom to 100%", "Ctrl+F"),
                 new("Hide or show the layer under the mouse", "H"),
-                new("FPS and Triangle Counts", "F3"))
+                new("FPS and Triangle Counts", "Shift+F3"))
         };
 
         RightGroups.ItemsSource = new ShortcutGroup[]

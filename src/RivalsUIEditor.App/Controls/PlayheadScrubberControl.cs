@@ -120,7 +120,7 @@ public sealed class PlayheadScrubberControl : Control
         double norm = Math.Clamp((x - PadX) / w, 0.0, 1.0);
         double t = norm * dur;
         if (snapToFrame && Fps > 0f)
-            t = Math.Clamp(Math.Round(t * Fps) / Fps, 0.0, dur);
+            t = Math.Min(Math.Round(t * Fps), Math.Floor(dur * Fps + 0.2)) / Fps; // 0.2: an Out point is rounded to 2 decimals
         return t;
     }
 
@@ -179,9 +179,9 @@ public sealed class PlayheadScrubberControl : Control
         base.OnPointerWheelChanged(e);
         if (!IsEnabled || Duration <= 0.0001) return;
         float fps = Fps > 0f ? Fps : 30f;
-        double step = (e.Delta.Y > 0 ? 1.0 : -1.0) / fps;
-        ScrubStarted?.Invoke();
-        SetCurrentValue(CurrentTimeProperty, Math.Clamp(CurrentTime + step, 0.0, Duration));
+        ScrubStarted?.Invoke(); // pauses, which moves the playhead to a whole frame
+        double frame = Math.Round(CurrentTime * fps) + (e.Delta.Y > 0 ? 1.0 : -1.0);
+        SetCurrentValue(CurrentTimeProperty, Math.Clamp(frame, 0.0, Math.Floor(Duration * fps + 0.2)) / fps);
         e.Handled = true;
     }
 

@@ -96,24 +96,31 @@ public sealed class CommandStack
     /// <summary>Flags an edit that bypasses the stack, so only a save clears it.</summary>
     public void MarkDirty() => _savedTop = Unreachable;
 
-    public bool Undo()
-    {
-        if (_undo.Count == 0) return false;
-        var cmd = _undo[^1];
-        _undo.RemoveAt(_undo.Count - 1);
-        cmd.Undo();
-        _redo.Add(cmd);
-        NotifyChanged();
-        return true;
-    }
+    /// <summary>Every step from the oldest to the newest. The first <see cref="UndoCount"/> are done, the rest can be redone.</summary>
+    public IEnumerable<IEditorCommand> Steps => _undo.Concat(Enumerable.Reverse(_redo));
 
-    public bool Redo()
+    public bool Undo() => _undo.Count > 0 && GoTo(_undo.Count - 1);
+
+    public bool Redo() => _redo.Count > 0 && GoTo(_undo.Count + 1);
+
+    /// <summary>Undoes or redoes until this many steps are done, and reports it as one change.</summary>
+    public bool GoTo(int undoCount)
     {
-        if (_redo.Count == 0) return false;
-        var cmd = _redo[^1];
-        _redo.RemoveAt(_redo.Count - 1);
-        cmd.Execute();
-        _undo.Add(cmd);
+        if (undoCount == _undo.Count || undoCount < 0 || undoCount > _undo.Count + _redo.Count) return false;
+        while (_undo.Count > undoCount)
+        {
+            var cmd = _undo[^1];
+            _undo.RemoveAt(_undo.Count - 1);
+            cmd.Undo();
+            _redo.Add(cmd);
+        }
+        while (_undo.Count < undoCount)
+        {
+            var cmd = _redo[^1];
+            _redo.RemoveAt(_redo.Count - 1);
+            cmd.Execute();
+            _undo.Add(cmd);
+        }
         NotifyChanged();
         return true;
     }

@@ -1572,7 +1572,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         else if (next >= loopEnd)
         {
-            next = loopEnd;
+            _exactAnimTime = next = WholeFrame(loopEnd);
             IsPlaying = false;
         }
 
@@ -1592,6 +1592,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             UpdateTimeReadout(_exactAnimTime);
             TimelineTimeSyncRequested?.Invoke((float)_exactAnimTime);
         }
+    }
+
+    /// <summary>The time of the frame nearest to <paramref name="time"/>: new keys go to whole frames, so the playhead has to rest on one.</summary>
+    private double WholeFrame(double time)
+    {
+        float fps = CurrentDocument?.Header.Fps > 0 ? CurrentDocument.Header.Fps : 30f;
+        double end = EffectiveLoopEnd;
+        float frame = TimelineEditor.SnapToFrame((float)time, fps);
+        // An end between two frames must not push the playhead past it. 0.006: In and Out are rounded to 2 decimals.
+        return time <= end && frame > end + 0.006 ? TimelineEditor.SnapToFrame(frame - 1f / fps, fps) : frame;
+    }
+
+    partial void OnIsPlayingChanged(bool value)
+    {
+        if (value || _isLoadingDocument) return;
+        _exactAnimTime = WholeFrame(_exactAnimTime);
+        _suppressTimeApply = true; // a pose that is not keyed yet survives a pause
+        CurrentTime = _exactAnimTime;
+        _suppressTimeApply = false;
+        EvaluatePoseAtCurrentTime();
+        ViewportRedrawRequested?.Invoke();
     }
 
     private void EvaluatePoseAtCurrentTime()
@@ -1679,7 +1700,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AnimationDuration = _activeAnimation?.Duration ?? 0.0;
         SyncWorkAreaFromDocument();
         _suppressTimeApply = true;
-        CurrentTime = EffectiveLoopStart;
+        CurrentTime = WholeFrame(EffectiveLoopStart);
         _suppressTimeApply = false;
         EvaluatePoseAtCurrentTime();
         RefreshDiagnosticsAndFlipbooks();
@@ -1779,14 +1800,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void JumpToFirstFrame()
     {
         IsPlaying = false;
-        CurrentTime = EffectiveLoopStart;
+        CurrentTime = WholeFrame(EffectiveLoopStart);
     }
 
     [RelayCommand]
     public void JumpToLastFrame()
     {
         IsPlaying = false;
-        CurrentTime = EffectiveLoopEnd > 0.01 ? EffectiveLoopEnd : ScrubberDuration;
+        CurrentTime = WholeFrame(EffectiveLoopEnd > 0.01 ? EffectiveLoopEnd : ScrubberDuration);
     }
 
     [RelayCommand]
@@ -1797,8 +1818,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         double minT = EffectiveLoopStart;
         double maxT = EffectiveLoopEnd > minT + 0.01 ? EffectiveLoopEnd : ScrubberDuration;
         double t = CurrentTime - 1.0 / fps;
-        if (t < minT) t = IsLooping ? Math.Max(minT, maxT - 1.0 / fps) : minT;
-        CurrentTime = t;
+        if (t < minT - 0.006) t = IsLooping ? Math.Max(minT, maxT - 1.0 / fps) : minT; // 0.006: see WholeFrame
+        CurrentTime = WholeFrame(t);
     }
 
     [RelayCommand]
@@ -1809,8 +1830,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         double minT = EffectiveLoopStart;
         double maxT = EffectiveLoopEnd > minT + 0.01 ? EffectiveLoopEnd : ScrubberDuration;
         double t = CurrentTime + 1.0 / fps;
-        if (t > maxT) t = IsLooping ? minT : maxT;
-        CurrentTime = t;
+        if (t > maxT + 0.006) t = IsLooping ? minT : maxT; // 0.006: see WholeFrame
+        CurrentTime = WholeFrame(t);
     }
 
     [RelayCommand]
