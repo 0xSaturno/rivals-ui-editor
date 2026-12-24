@@ -54,5 +54,6 @@ Press `F1` in the app for all shortcuts.
 ## Credits
 
 - [UAssetTool](https://github.com/XzantGaming/UassetToolRivals) (GPL-3.0) for reading and writing game assets. See its [notices](vendor/UAssetToolRivals/NOTICE.md).
+- [Kari.UI](https://github.com/0xSaturno/Kari.UI), my own Avalonia theme and control library, for the interface.
 
 > All Marvel Rivals game assets used in this project are property of Marvel and NetEase Games. This project is not affiliated with Marvel or NetEase in any way and is not used for profit.
