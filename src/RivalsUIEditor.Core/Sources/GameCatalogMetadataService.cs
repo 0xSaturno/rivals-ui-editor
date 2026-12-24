@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using UAssetAPI.ExportTypes;
 using UAssetAPI.Localization;
 using UAssetAPI.PropertyTypes.Objects;
@@ -75,6 +76,15 @@ public sealed class GameCatalogMetadata
     public List<UiTextureCatalogEntry> Emojis { get; set; } = new();
     public List<UiTextureCatalogEntry> ChampionIcons { get; set; } = new();
 
+    /// <summary>
+    /// False when a table gave nothing, as after a scan that lost its game files halfway: every table after that point stays empty.
+    /// </summary>
+    // shortcut: a game update that really empties a table makes every start scan again, drop that table from this list then
+    [JsonIgnore]
+    public bool IsComplete =>
+        Heroes.Count > 0 && Skins.Count > 0 && ItemQualityById.Count > 0 && NameplateByPackage.Count > 0 && StaticBanners.Count > 0 &&
+        Sprays.Count > 0 && Emojis.Count > 0 && ChampionIcons.Count > 0 && NameplateFrames.Count > 0;
+
     public string? TryGetHeroName(int heroId) =>
         Heroes.TryGetValue(heroId, out var name) && !string.IsNullOrWhiteSpace(name) ? name : null;
 
@@ -134,14 +144,9 @@ public static class GameCatalogMetadataService
     private const string LocresEntry = "en/Game.locres";
     private const int FirstNonPlayableHeroId = 4000;
 
-    private static string CacheFilePath
-    {
-        get
-        {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            return Path.Combine(appData, "RivalsUIEditor", "catalog-names-cache.json");
-        }
-    }
+    /// <summary>The tests point this at their own file.</summary>
+    internal static string CacheFilePath { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RivalsUIEditor", "catalog-names-cache.json");
 
     public static string? ComputeGameStamp(string paksFolder)
     {
@@ -174,7 +179,7 @@ public static class GameCatalogMetadataService
             cached.SchemaVersion == GameCatalogMetadata.CurrentSchemaVersion &&
             !string.IsNullOrEmpty(stamp) &&
             string.Equals(cached.GameStamp, stamp, StringComparison.Ordinal) &&
-            cached.Heroes.Count > 0)
+            cached.IsComplete)
         {
             return cached;
         }
@@ -242,11 +247,9 @@ public static class GameCatalogMetadataService
             }
         }
 
+        if (meta.IsComplete) TryWriteCache(meta);
         if (meta.Heroes.Count > 0 || meta.Skins.Count > 0 || meta.NameplateByPackage.Count > 0)
-        {
-            TryWriteCache(meta);
             return meta;
-        }
 
         return cached ?? meta;
     }
@@ -1499,7 +1502,7 @@ public static class GameCatalogMetadataService
         return trimmed;
     }
 
-    private static GameCatalogMetadata? TryReadCache()
+    internal static GameCatalogMetadata? TryReadCache()
     {
         try
         {
