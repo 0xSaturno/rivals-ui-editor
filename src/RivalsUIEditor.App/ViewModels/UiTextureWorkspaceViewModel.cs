@@ -287,6 +287,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     public event Action? PreviewRefreshRequested;
     public event Action<double>? SeekTimeRequested;
     public event Action? FfmpegInstallPromptRequested;
+    private (UiTextureDocument Doc, string Path)? _videoAwaitingFfmpeg;
 
     public UiTextureWorkspaceViewModel(
         Func<GamePaksSource?> getPaksSource,
@@ -904,11 +905,37 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         return false;
     }
 
+    /// <summary>Keeps the video so it is imported once FFmpeg is installed, and offers the install unless it is already running.</summary>
+    private void WaitForFfmpeg(UiTextureDocument doc, string filePath)
+    {
+        _videoAwaitingFfmpeg = (doc, filePath);
+        if (IsInstallingFfmpeg)
+        {
+            _showToast("FFMPEG", $"FFmpeg is still installing. '{Path.GetFileName(filePath)}' will be imported when it is done.", ToastKind.Info, 4000);
+            return;
+        }
+        _setStatus("FFmpeg is needed for video files — install via WinGet in one click.");
+        FfmpegInstallPromptRequested?.Invoke();
+    }
+
+    public void DeclineFfmpegInstall() => _videoAwaitingFfmpeg = null;
+
     public async Task ImportMediaFileAsync(string filePath)
     {
         if (ActiveDocument == null || string.IsNullOrWhiteSpace(filePath)) return;
 
         var doc = ActiveDocument;
+        _videoAwaitingFfmpeg = null;
+        if (FfmpegVideoService.IsVideoFile(filePath))
+        {
+            // Not looked up during the install: ffmpeg.exe can be there before it is complete
+            if (!IsInstallingFfmpeg) RefreshFfmpegStatus();
+            if (!HasFfmpeg)
+            {
+                WaitForFfmpeg(doc, filePath);
+                return;
+            }
+        }
         IsBusy = true;
         _setStatus($"Importing '{Path.GetFileName(filePath)}'...");
         try
@@ -919,10 +946,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
                 if (!CanApplyImport(doc)) return;
                 if (!res.Success || res.Frames.Count == 0)
                 {
-                    if (res.NeedsFfmpeg)
-                        FfmpegInstallPromptRequested?.Invoke();
-                    else
-                        _showToast("IMPORT FAILED", res.ErrorMessage ?? "Could not decode image.", ToastKind.Warning, 3000);
+                    _showToast("IMPORT FAILED", res.ErrorMessage ?? "Could not decode image.", ToastKind.Warning, 3000);
                     return;
                 }
 
@@ -940,15 +964,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             if (!CanApplyImport(doc)) return;
             if (!media.Success || media.Frames.Count == 0)
             {
-                if (media.NeedsFfmpeg)
-                {
-                    _setStatus("FFmpeg is needed for video files — install via WinGet in one click.");
-                    FfmpegInstallPromptRequested?.Invoke();
-                }
-                else
-                {
-                    _showToast("IMPORT FAILED", media.ErrorMessage ?? "Could not decode media.", ToastKind.Warning, 3000);
-                }
+                _showToast("IMPORT FAILED", media.ErrorMessage ?? "Could not decode media.", ToastKind.Warning, 3000);
                 return;
             }
 
@@ -982,6 +998,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         if (ActiveDocument == null || !Directory.Exists(folderPath)) return;
 
         var doc = ActiveDocument;
+        _videoAwaitingFfmpeg = null;
         IsBusy = true;
         _setStatus("Loading PNG sequence...");
         try
@@ -1121,18 +1138,26 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     {
         if (IsInstallingFfmpeg) return;
         IsInstallingFfmpeg = true;
+        FfmpegStatusText = "Installing FFmpeg. This can take a few minutes; you can keep working.";
+        bool installed = false;
         try
         {
             var prog = new Progress<string>(msg => _setStatus(msg));
             var (ok, _, msg) = await FfmpegVideoService.InstallViaWingetAsync(prog);
-            RefreshFfmpegStatus();
+            installed = ok;
             _setStatus(msg);
-            _showToast("FFMPEG", msg, ok ? ToastKind.Success : ToastKind.Warning, 3200);
+            _showToast("FFMPEG", msg, ok ? ToastKind.Success : ToastKind.Warning, ok ? 3200 : 7000);
         }
         finally
         {
             IsInstallingFfmpeg = false;
+            RefreshFfmpegStatus();
         }
+
+        var waiting = _videoAwaitingFfmpeg;
+        _videoAwaitingFfmpeg = null;
+        if (installed && waiting is { } video && CanApplyImport(video.Doc))
+            await ImportMediaFileAsync(video.Path);
     }
 
     private void RecomposeAndRefresh(bool onlySecondary = false)

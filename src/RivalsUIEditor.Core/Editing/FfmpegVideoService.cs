@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using RivalsUIEditor.Core.Atlas;
 using RivalsUIEditor.Core.Models;
 
 namespace RivalsUIEditor.Core.Editing;
@@ -32,19 +34,7 @@ public static class FfmpegVideoService
             return configuredPath;
 
         // 1. Check PATH
-        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrEmpty(pathEnv))
-        {
-            foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                try
-                {
-                    string candidate = Path.Combine(dir.Trim(), "ffmpeg.exe");
-                    if (File.Exists(candidate)) return candidate;
-                }
-                catch { }
-            }
-        }
+        if (FindOnPath("ffmpeg.exe") is { } onPath) return onPath;
 
         // 2. Check WinGet Links & Packages (works immediately after winget install without restarting!)
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -81,36 +71,51 @@ public static class FfmpegVideoService
         return null;
     }
 
-    public static bool IsWingetAvailable()
+    /// <summary>Also reads the saved user and system PATH, because this process keeps the PATH it started with.</summary>
+    private static string? FindOnPath(string exe)
     {
-        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrEmpty(pathEnv))
+        foreach (var target in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
         {
+            string pathEnv = Environment.GetEnvironmentVariable("PATH", target) ?? string.Empty;
             foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
-                try
-                {
-                    if (File.Exists(Path.Combine(dir.Trim(), "winget.exe")))
-                        return true;
-                }
-                catch { }
+                string candidate = Path.Combine(dir.Trim(), exe);
+                if (File.Exists(candidate)) return candidate;
             }
         }
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return File.Exists(Path.Combine(localAppData, "Microsoft", "WindowsApps", "winget.exe"));
+        return null;
+    }
+
+    private static string? FindWingetPath()
+    {
+        if (FindOnPath("winget.exe") is { } onPath) return onPath;
+        string alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "winget.exe");
+        return File.Exists(alias) ? alias : null;
+    }
+
+    /// <summary>True for files that need FFmpeg; GIFs and images are decoded natively.</summary>
+    public static bool IsVideoFile(string filePath)
+    {
+        return !Path.GetExtension(filePath).Equals(".gif", StringComparison.OrdinalIgnoreCase)
+            && !AtlasTextureLoader.IsSupportedImageExtension(filePath);
     }
 
     public static async Task<(bool Success, string? FfmpegPath, string Message)> InstallViaWingetAsync(
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        if (!IsWingetAvailable())
+        if (FindWingetPath() is not { } winget)
             return (false, null, "WinGet is not available on this system. Please install FFmpeg manually and add it to PATH.");
+        return await RunWingetInstallAsync(winget, progress, ct);
+    }
 
+    internal static async Task<(bool Success, string? FfmpegPath, string Message)> RunWingetInstallAsync(
+        string winget, IProgress<string>? progress, CancellationToken ct = default)
+    {
         progress?.Report("Installing FFmpeg via WinGet (Gyan.FFmpeg)...");
         var psi = new ProcessStartInfo
         {
-            FileName = "winget",
+            FileName = winget,
             Arguments = "install -e --id Gyan.FFmpeg --accept-source-agreements --accept-package-agreements",
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -118,9 +123,12 @@ public static class FfmpegVideoService
             RedirectStandardError = true
         };
 
-        using var proc = Process.Start(psi);
+        Process? started;
+        try { started = Process.Start(psi); }
+        catch (Win32Exception) { started = null; } // the WinGet alias can exist while the app behind it is missing or broken
+        using var proc = started;
         if (proc == null)
-            return (false, null, "Failed to start winget process.");
+            return (false, null, "WinGet could not be started on this system. Please install FFmpeg manually and add it to PATH.");
 
         string lastLine = string.Empty;
         var outTask = Task.Run(async () =>
@@ -149,7 +157,7 @@ public static class FfmpegVideoService
             return (false, null, "WinGet finished, but ffmpeg.exe was not found yet. Try restarting the app.");
 
         string detail = string.IsNullOrWhiteSpace(errText) ? lastLine : errText.Trim();
-        return (false, null, $"WinGet exited with code {proc.ExitCode}: {detail}");
+        return (false, null, $"FFmpeg was not installed: {detail} (0x{proc.ExitCode:X8}). Check your internet connection and try again, or install it manually.");
     }
 
     /// <summary>
@@ -192,13 +200,16 @@ public static class FfmpegVideoService
         }
 
         // 2. Native static image decode
-        if (ImageExtensions.Contains(ext))
+        if (!IsVideoFile(filePath))
         {
             return await Task.Run(() =>
             {
                 try
                 {
-                    var frame = SpriteSheetCompositor.LoadImageFile(filePath);
+                    if (ext is not (".tga" or ".dds"))
+                        return new VideoImportResult { Success = true, Frames = [SpriteSheetCompositor.LoadImageFile(filePath)] };
+                    var tex = AtlasTextureLoader.LoadFromFile(filePath); // Skia reads neither
+                    var frame = new SpriteSheetFrame { Width = tex.Width, Height = tex.Height, RgbaBytes = tex.RgbaBytes };
                     return new VideoImportResult { Success = true, Frames = [frame] };
                 }
                 catch (Exception ex)

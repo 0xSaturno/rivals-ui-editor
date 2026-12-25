@@ -312,5 +312,7 @@ public partial class UiTextureEditorView : UserControl
             "Icon.Film", primaryText: "Install via WinGet");
         if (install == KariDialogResult.Primary)
             await _vm.InstallFfmpegViaWingetAsync();
+        else
+            _vm.DeclineFfmpegInstall();
     }
 }

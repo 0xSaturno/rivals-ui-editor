@@ -220,8 +220,11 @@
                             IsEnabled="{Binding !IsInstallingFfmpeg}"
                             Command="{Binding InstallFfmpegViaWingetCommand}">
                       <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="{DynamicResource KariAccent}" />
-                        <TextBlock Text="Install FFmpeg via WinGet" />
+                        <kari:KariSpinner Width="14" Height="14" StrokeThickness="1.2"
+                                          IsActive="{Binding IsInstallingFfmpeg}" IsVisible="{Binding IsInstallingFfmpeg}" />
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="{DynamicResource KariAccent}" IsVisible="{Binding !IsInstallingFfmpeg}" />
+                        <TextBlock Text="Install FFmpeg via WinGet" IsVisible="{Binding !IsInstallingFfmpeg}" />
+                        <TextBlock Text="Installing FFmpeg..." IsVisible="{Binding IsInstallingFfmpeg}" />
                       </StackPanel>
                     </Button>
                   </StackPanel>
