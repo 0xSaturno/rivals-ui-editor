@@ -439,11 +439,6 @@
                           <TextBlock Text="{Binding KindBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccent}" />
                         </Border>
                         <!-- Slanted Colored Quality Bar (matching Spine cards & in-game img_item_qualitybg) -->
-                        <Border VerticalAlignment="Bottom"
-                                Height="18"
-                                Background="{Binding QualityGlowBrush}"
-                                IsVisible="{Binding HasQuality}"
-                                IsHitTestVisible="False" />
                         <Path VerticalAlignment="Bottom"
                               HorizontalAlignment="Stretch"
                               Height="6"
@@ -532,11 +527,6 @@
                           <TextBlock Text="{Binding SourceBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource KariAccent}" />
                         </Border>
                         <!-- Slanted Colored Quality Bar (Bottom of thumbnail INNER box, matching img_item_qualitybg) -->
-                        <Border VerticalAlignment="Bottom"
-                                Height="20"
-                                Background="{Binding QualityGlowBrush}"
-                                IsVisible="{Binding HasQuality}"
-                                IsHitTestVisible="False" />
                         <Path VerticalAlignment="Bottom"
                               HorizontalAlignment="Stretch"
                               Height="7"

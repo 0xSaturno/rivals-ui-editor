@@ -64,7 +64,6 @@ public sealed partial class UiTextureCardViewModel : ObservableObject
     private static readonly IBrush BrushPurpleSolid = new SolidColorBrush(Color.Parse("#BE85EF"));
     private static readonly IBrush BrushOrangeSolid = new SolidColorBrush(Color.Parse("#FFA72E"));
     private static readonly IBrush BrushRedSolid = new SolidColorBrush(Color.Parse("#FF5042"));
-    private static readonly IBrush BrushBlackGlow = CreateBottomGlowBrush("#CC000000");
 
     private static readonly Geometry FallbackGeomTriangle = StreamGeometry.Parse("M 8,1 L 15,14 L 1,14 Z");
     private static readonly Geometry FallbackGeomDiamond = StreamGeometry.Parse("M 8,1 L 15,8 L 8,15 L 1,8 Z");
@@ -81,10 +80,6 @@ public sealed partial class UiTextureCardViewModel : ObservableObject
     };
 
     public IBrush QualityBarBrush => QualityColorBrush;
-
-    public IBrush QualityGlowBrush => Entry.Quality != ItemQuality.None
-        ? BrushBlackGlow
-        : Brushes.Transparent;
 
     public Geometry QualityIconFallbackGeometry => Entry.Quality switch
     {
@@ -119,22 +114,6 @@ public sealed partial class UiTextureCardViewModel : ObservableObject
 
     partial void OnThumbnailChanged(Bitmap? value) => OnPropertyChanged(nameof(HasThumbnail));
     partial void OnQualityIconChanged(Bitmap? value) => OnPropertyChanged(nameof(HasQualityIconBitmap));
-
-    private static IBrush CreateBottomGlowBrush(string bottomHex)
-    {
-        var bottom = Color.Parse(bottomHex);
-        var transparentSameHue = Color.FromArgb(0, bottom.R, bottom.G, bottom.B);
-        return new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0.5, 0.0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(0.5, 1.0, RelativeUnit.Relative),
-            GradientStops = new GradientStops
-            {
-                new GradientStop(transparentSameHue, 0.0),
-                new GradientStop(bottom, 1.0)
-            }
-        };
-    }
 }
 
 public sealed partial class UiTextureSlotRowViewModel : ObservableObject
