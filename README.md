@@ -7,6 +7,8 @@
 
 A Windows editor for Marvel Rivals UI art: animated nameplates, banners, sprays, emojis and champion icons. It opens assets straight from your game files, lets you edit them with a live preview, and exports patched `.uasset` files for your mod.
 
+![Editing an animated nameplate in Rivals UI Editor](.github/screenshot.png)
+
 ## Features
 
 **Animated nameplates (Spine 4.0)**
