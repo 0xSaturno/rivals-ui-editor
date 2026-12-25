@@ -828,6 +828,9 @@ public partial class ExportPageView : UserControl
         if (_originalEntry != null)
             _selectedTarget = _originalEntry;
 
+        string type = _originalEntry?.AssetType ?? "Nameplates";
+        TargetScopeCombo.SelectedItem = TargetScopeCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Content == type);
+
         ApplyTargetFilter();
         UpdateTargetStatusBanner();
     }
@@ -852,19 +855,14 @@ public partial class ExportPageView : UserControl
     {
         if (TargetAssetListBox == null) return;
         string q = TargetSearchBox?.Text?.Trim() ?? string.Empty;
-        int scope = TargetScopeCombo?.SelectedIndex ?? 0;
+        string? scope = (TargetScopeCombo?.SelectedItem as ComboBoxItem)?.Content as string;
 
         IEnumerable<TargetAssetRow> seq = _allTargets;
         seq = scope switch
         {
-            0 => seq.Where(r => IsNameplateEntry(r.Entry)),
-            2 => seq.Where(r => r.Entry.Category.Equals("Common", StringComparison.OrdinalIgnoreCase)),
-            3 => seq.Where(r => r.Entry.Category.Equals("Activity", StringComparison.OrdinalIgnoreCase)),
-            4 => seq.Where(r => r.Entry.Category.Equals("Mall", StringComparison.OrdinalIgnoreCase)),
-            5 => seq.Where(r => r.Entry.Category.Equals("Mood", StringComparison.OrdinalIgnoreCase)),
-            6 => seq.Where(r => r.Entry.Category.Equals("Pendant", StringComparison.OrdinalIgnoreCase)),
-            7 => seq.Where(r => r.Entry.Category.Equals("System", StringComparison.OrdinalIgnoreCase)),
-            _ => seq
+            null or "All Spine" => seq,
+            "Common" => seq.Where(r => r.Entry.Category.Equals("Common", StringComparison.OrdinalIgnoreCase)),
+            _ => seq.Where(r => r.Entry.AssetType == scope)
         };
 
         if (!string.IsNullOrEmpty(q))
@@ -894,17 +892,6 @@ public partial class ExportPageView : UserControl
         {
             _suppressSelectionEvents = false;
         }
-    }
-
-    private static bool IsNameplateEntry(NameplateCatalogEntry e)
-    {
-        if (e.Category.Equals("Mall", StringComparison.OrdinalIgnoreCase) ||
-            e.Category.Equals("Mood", StringComparison.OrdinalIgnoreCase) ||
-            e.Category.Equals("Pendant", StringComparison.OrdinalIgnoreCase) ||
-            e.Category.Equals("Activity", StringComparison.OrdinalIgnoreCase) ||
-            e.Category.Equals("System", StringComparison.OrdinalIgnoreCase))
-            return false;
-        return e.SkeletonPath.Contains("SP_AnimSpine_", StringComparison.OrdinalIgnoreCase);
     }
 
     private void UpdateTargetStatusBanner()
