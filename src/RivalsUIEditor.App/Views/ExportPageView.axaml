@@ -265,7 +265,7 @@
                     Background="{DynamicResource KariTitleBarBg}" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="1"
                     CornerRadius="5" Padding="9,4" Margin="0,0,10,8" VerticalAlignment="Center">
               <TextBlock Text="{Binding TimeReadoutText}"
-                         FontFamily="Consolas, Monospace" FontSize="11"
+                         FontFamily="{DynamicResource KariFontMono}" FontSize="11"
                          Foreground="{DynamicResource KariTextPrimary}" MinWidth="200" />
             </Border>
 
@@ -287,7 +287,7 @@
                     CornerRadius="5" Padding="8,4" Margin="0,0,0,8" VerticalAlignment="Center">
               <TextBlock x:Name="MonitorRangeText"
                          Text="Full Loop"
-                         FontFamily="Consolas, Monospace" FontSize="10.5" />
+                         FontFamily="{DynamicResource KariFontMono}" FontSize="10.5" />
             </Border>
 
             <!-- Row 1: Work Area Mark In/Out | Centered Borderless Playback Transport | Speed -->
@@ -297,11 +297,11 @@
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button Classes="dockToggleBtn" Command="{Binding SetWorkAreaStartToPlayheadCommand}"
                           ToolTip.Tip="Mark In ([)">
-                    <TextBlock Text="[" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                    <TextBlock Text="[" FontFamily="{DynamicResource KariFontMono}" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
                   </Button>
                   <Button Classes="dockToggleBtn" Command="{Binding SetWorkAreaEndToPlayheadCommand}"
                           ToolTip.Tip="Mark Out (])">
-                    <TextBlock Text="]" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                    <TextBlock Text="]" FontFamily="{DynamicResource KariFontMono}" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
                   </Button>
                   <Button Classes="dockToggleBtn" Command="{Binding ResetWorkAreaCommand}"
                           IsVisible="{Binding WorkAreaEnabled}"
@@ -577,7 +577,7 @@
                         <Grid ColumnDefinitions="*,Auto" Margin="2,2">
                           <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center" Margin="0,0,8,0">
                             <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource KariTextPrimary}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding AssetId}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextMuted}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding AssetId}" FontFamily="{DynamicResource KariFontMono}" FontSize="10" Foreground="{DynamicResource KariTextMuted}" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                           <Border Grid.Column="1" Background="{DynamicResource KariAccentTabBg}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding CategoryBadge}" FontSize="10" Foreground="{DynamicResource KariAccentText}" />
@@ -620,7 +620,7 @@
                                Grid.Column="2"
                                Text="Full Loop"
                                Margin="10,0,0,0"
-                               FontFamily="Consolas, Monospace" FontSize="10.5"
+                               FontFamily="{DynamicResource KariFontMono}" FontSize="10.5"
                                Foreground="{DynamicResource KariTextMuted}" VerticalAlignment="Center" />
                   </Grid>
                 </Expander.Header>
@@ -695,7 +695,7 @@
                   <StackPanel Spacing="2">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="Target FPS" Classes="fieldLabel" />
-                      <TextBlock x:Name="GifFpsLabel" Grid.Column="1" Text="15 FPS" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
+                      <TextBlock x:Name="GifFpsLabel" Grid.Column="1" Text="15 FPS" FontFamily="{DynamicResource KariFontMono}" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
                     </Grid>
                     <Slider x:Name="GifFpsSlider" Minimum="5" Maximum="30" Value="15" kari:SliderReset.DefaultValue="15" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnGifSliderChanged" />
                   </StackPanel>
@@ -703,7 +703,7 @@
                   <StackPanel Spacing="2">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="Resolution Scale" Classes="fieldLabel" />
-                      <TextBlock x:Name="GifScaleLabel" Grid.Column="1" Text="100%" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
+                      <TextBlock x:Name="GifScaleLabel" Grid.Column="1" Text="100%" FontFamily="{DynamicResource KariFontMono}" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
                     </Grid>
                     <Slider x:Name="GifScaleSlider" Minimum="20" Maximum="100" Value="100" kari:SliderReset.DefaultValue="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGifSliderChanged" />
                   </StackPanel>
@@ -711,7 +711,7 @@
                   <StackPanel Spacing="2">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="Duplicate Threshold" Classes="fieldLabel" />
-                      <TextBlock x:Name="GifDedupLabel" Grid.Column="1" Text="1.5%" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
+                      <TextBlock x:Name="GifDedupLabel" Grid.Column="1" Text="1.5%" FontFamily="{DynamicResource KariFontMono}" FontSize="11" Foreground="{DynamicResource KariAccentText}" />
                     </Grid>
                     <Slider x:Name="GifDedupSlider" Minimum="0" Maximum="8" Value="1.5" kari:SliderReset.DefaultValue="1.5" TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="OnGifSliderChanged" />
                   </StackPanel>

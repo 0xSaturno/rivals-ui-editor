@@ -262,6 +262,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     [ObservableProperty] private bool _hasFfmpeg;
     [ObservableProperty] private bool _isInstallingFfmpeg;
     [ObservableProperty] private string _ffmpegStatusText = "";
+    public bool CanInstallFfmpeg => FfmpegVideoService.CanInstall;
 
     private bool _suppressRecompose;
     private int _editRevision;         // goes up with every edit of the open texture
@@ -341,7 +342,8 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         HasFfmpeg = !string.IsNullOrEmpty(path);
         FfmpegStatusText = HasFfmpeg
             ? "FFmpeg detected (MP4 / WebM / MOV ready)"
-            : "FFmpeg is required for video files (GIF & PNG work natively).";
+            : "FFmpeg is required for video files (GIF & PNG work natively)."
+              + (CanInstallFfmpeg ? "" : " Install it with your package manager.");
     }
 
     public void ApplyQualityIcons(Bitmap? blue, Bitmap? purple, Bitmap? orange, Bitmap? red)
@@ -908,6 +910,12 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     /// <summary>Keeps the video so it is imported once FFmpeg is installed, and offers the install unless it is already running.</summary>
     private void WaitForFfmpeg(UiTextureDocument doc, string filePath)
     {
+        if (!CanInstallFfmpeg)
+        {
+            _setStatus(FfmpegStatusText);
+            _showToast("FFMPEG", "Install FFmpeg with your package manager, then import the video again.", ToastKind.Warning, 7000);
+            return;
+        }
         _videoAwaitingFfmpeg = (doc, filePath);
         if (IsInstallingFfmpeg)
         {

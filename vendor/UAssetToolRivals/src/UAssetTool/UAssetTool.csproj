@@ -33,11 +33,21 @@
     <ProjectReference Include="..\UAssetAPI\UAssetAPI.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="Exists('runtimes\win-x64\native\ispc_texcomp.dll')">
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+    <Content Include="runtimes\linux-x64\native\libispc_texcomp.so" Link="libispc_texcomp.so">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != 'linux-x64' And Exists('runtimes\win-x64\native\ispc_texcomp.dll')">
     <Content Include="runtimes\win-x64\native\ispc_texcomp.dll" Link="ispc_texcomp.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="runtimes\win-x64\native\ISPC_LICENSE.txt" Link="runtimes\win-x64\native\ISPC_LICENSE.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

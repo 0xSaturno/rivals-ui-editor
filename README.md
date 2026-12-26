@@ -5,7 +5,7 @@
 [![Issues](https://img.shields.io/github/issues/0xSaturno/rivals-ui-editor.svg?style=flat-square)](https://github.com/0xSaturno/rivals-ui-editor/issues)
 [![CI Status](https://img.shields.io/github/actions/workflow/status/0xSaturno/rivals-ui-editor/release.yml?label=CI)](https://github.com/0xSaturno/rivals-ui-editor/actions)
 
-A Windows editor for Marvel Rivals UI art: animated nameplates, banners, sprays, emojis and champion icons. It opens assets straight from your game files, lets you edit them with a live preview, and exports patched `.uasset` files for your mod.
+A Windows and Linux editor for Marvel Rivals UI art: animated nameplates, banners, sprays, emojis and champion icons. It opens assets straight from your game files, lets you edit them with a live preview, and exports patched `.uasset` files for your mod.
 
 ![Editing an animated nameplate in Rivals UI Editor](.github/screenshot.png)
 
@@ -33,14 +33,15 @@ A Windows editor for Marvel Rivals UI art: animated nameplates, banners, sprays,
 
 ## Requirements
 
-- Windows 10 or 11 (64-bit)
+- Windows 10 or 11, or Linux with a desktop (64-bit)
 - [.NET 8 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Marvel Rivals installed
-- FFmpeg, only for importing video (the app can install it for you)
+- FFmpeg, only for importing video (on Windows, the app can install it for you)
+- On Linux, the ICU, ICE and SM libraries. On Debian or Ubuntu: `sudo apt install libicu-dev libice6 libsm6`
 
 ## Download
 
-Get the latest zip from [Releases](https://github.com/0xSaturno/rivals-ui-editor/releases/latest), extract it and run `rivals-ui-editor.exe`.
+Get the latest zip from [Releases](https://github.com/0xSaturno/rivals-ui-editor/releases/latest), extract it and run `rivals-ui-editor.exe`. On Linux, get the `linux-x64.tar.gz` and run `rivals-ui-editor`. Dropping files into the window does not work there yet, so use the buttons.
 
 ## Getting started
 

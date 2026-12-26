@@ -452,7 +452,7 @@
                     <StackPanel Grid.Row="1" Margin="10,6,10,6" Spacing="2" VerticalAlignment="Center">
                       <TextBlock Text="{Binding DisplayName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource KariTextPrimary}" TextTrimming="CharacterEllipsis" />
                       <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="{Binding Subtitle}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextPlaceholder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="{Binding Subtitle}" FontFamily="{DynamicResource KariFontMono}" FontSize="10" Foreground="{DynamicResource KariTextPlaceholder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         <Panel Grid.Column="1" Width="13" Height="13" Margin="6,0,0,0"
                                VerticalAlignment="Center"
                                IsVisible="{Binding HasQuality}"
@@ -902,7 +902,7 @@
               <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="{Binding ViewportOverlayMargin}"
                       Background="{DynamicResource EditorGlass}" BorderBrush="#28FFFFFF" BorderThickness="1"
                       CornerRadius="6" Padding="10,4" IsVisible="{Binding ShowViewportHudOverlay}">
-                <TextBlock Text="{Binding HudStatsText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariTextSecondary}" />
+                <TextBlock Text="{Binding HudStatsText}" FontFamily="{DynamicResource KariFontMono}" FontSize="11" Foreground="{DynamicResource KariTextSecondary}" />
               </Border>
 
               <!-- Drag-and-Drop PNG Layer Overlay -->
@@ -952,7 +952,7 @@
                   <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
                     <!-- Row 0: Custom Playhead Scrubber spanning center -->
                     <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource KariTitleBarBg}" BorderBrush="{DynamicResource KariBorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,0,10,6" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding TimeReadoutText}" FontFamily="Consolas, Monospace" FontSize="11" Foreground="{DynamicResource KariTextPrimary}" MinWidth="205" />
+                      <TextBlock Text="{Binding TimeReadoutText}" FontFamily="{DynamicResource KariFontMono}" FontSize="11" Foreground="{DynamicResource KariTextPrimary}" MinWidth="205" />
                     </Border>
 
                     <controls:PlayheadScrubberControl x:Name="PlayheadScrubber"
@@ -1065,7 +1065,7 @@
                           <!-- Composition Work Area / Export Region [In .. Out] -->
                           <Button Classes="curveBtn" Command="{Binding SetWorkAreaStartToPlayheadCommand}"
                                   ToolTip.Tip="Mark In ([)">
-                            <TextBlock Text="[" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                            <TextBlock Text="[" FontFamily="{DynamicResource KariFontMono}" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
                           </Button>
                           <kari:ScrubNumberBox Width="76" Label="In" LabelAccent="#5EEAD4"
                                                    Value="{Binding WorkAreaStart}" Minimum="0" Step="0.05" FormatString="0.00" Suffix="s"
@@ -1075,7 +1075,7 @@
                                                    ToolTip.Tip="Work Area End" />
                           <Button Classes="curveBtn" Command="{Binding SetWorkAreaEndToPlayheadCommand}"
                                   ToolTip.Tip="Mark Out (])">
-                            <TextBlock Text="]" FontFamily="Consolas, Monospace" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
+                            <TextBlock Text="]" FontFamily="{DynamicResource KariFontMono}" FontWeight="Bold" FontSize="12" Foreground="#5EEAD4" Margin="0,-1,0,0" />
                           </Button>
                           <Button Classes="curveBtn" Command="{Binding ResetWorkAreaCommand}"
                                   IsVisible="{Binding WorkAreaEnabled}"
@@ -1276,7 +1276,7 @@
                         <Grid ColumnDefinitions="76,*,34,Auto">
                           <TextBlock Grid.Column="0" Text="Opacity" Classes="fieldLabel" />
                           <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding SelectedSlotAlpha}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="2" Text="{Binding SelectedSlotAlpha, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding SelectedSlotAlpha, StringFormat='{}{0:0.##}'}" FontFamily="{DynamicResource KariFontMono}" FontSize="10.5" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                           <Button Grid.Column="3" Command="{Binding KeySlotAlphaCommand}" IsVisible="{Binding IsAnimateMode}" Padding="4,2" Margin="4,0,0,0" Background="Transparent" BorderThickness="0" ToolTip.Tip="Key Layer Opacity at current frame">
                             <controls:KeyframeDot State="{Binding SlotAlphaDotState}" />
                           </Button>
@@ -1373,7 +1373,7 @@
                                 <Border CornerRadius="3" Padding="4,1" Background="#30F59E0B" IsVisible="{Binding HasBlendBadge}">
                                   <TextBlock Text="{Binding BlendBadgeText}" FontSize="8.5" FontWeight="Bold" Foreground="#FBBF24" />
                                 </Border>
-                                <TextBlock Text="{Binding OpacityBadgeText}" FontFamily="Consolas, Monospace" FontSize="9.5" Foreground="{DynamicResource KariTextMuted}" VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding HasOpacityBadge}" />
+                                <TextBlock Text="{Binding OpacityBadgeText}" FontFamily="{DynamicResource KariFontMono}" FontSize="9.5" Foreground="{DynamicResource KariTextMuted}" VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding HasOpacityBadge}" />
                               </StackPanel>
                             </Grid>
                           </DataTemplate>
@@ -1475,7 +1475,7 @@
                         </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                           <DataTemplate x:DataType="vm:BoneRowViewModel">
-                            <TextBlock Text="{Binding DisplayLabel}" FontFamily="Consolas, Monospace" FontSize="11" TextTrimming="CharacterEllipsis" Margin="2,1" />
+                            <TextBlock Text="{Binding DisplayLabel}" FontFamily="{DynamicResource KariFontMono}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="2,1" />
                           </DataTemplate>
                         </ListBox.ItemTemplate>
                       </ListBox>
@@ -1522,7 +1522,7 @@
                         <Grid ColumnDefinitions="76,*,34">
                           <TextBlock Grid.Column="0" Text="Mix" Classes="fieldLabel" />
                           <Slider Grid.Column="1" Minimum="-1" Maximum="1" Value="{Binding SelectedConstraintMix}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="2" Text="{Binding SelectedConstraintMix, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10.5" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding SelectedConstraintMix, StringFormat='{}{0:0.##}'}" FontFamily="{DynamicResource KariFontMono}" FontSize="10.5" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         </Grid>
                       </StackPanel>
                     </Border>
@@ -1658,7 +1658,7 @@
                     <DataTemplate>
                       <Grid ColumnDefinitions="*,Auto" Margin="2,1">
                         <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" FontFamily="Consolas, Monospace" FontSize="10" Opacity="0.65" Margin="6,0,0,0">
+                        <TextBlock Grid.Column="1" FontFamily="{DynamicResource KariFontMono}" FontSize="10" Opacity="0.65" Margin="6,0,0,0">
                           <Run Text="{Binding Width}" />
                           <Run Text="×" />
                           <Run Text="{Binding Height}" />
@@ -1936,12 +1936,12 @@
                       <Grid ColumnDefinitions="76,*,38" IsVisible="{Binding IsWeightBrushActive}">
                         <TextBlock Grid.Column="0" Text="Radius" Classes="fieldLabel" />
                         <Slider Grid.Column="1" Minimum="12" Maximum="160" Value="{Binding WeightBrushRadius}" kari:SliderReset.DefaultValue="46" Margin="0,0,6,0" />
-                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushRadius, StringFormat='{}{0:0}px'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushRadius, StringFormat='{}{0:0}px'}" FontFamily="{DynamicResource KariFontMono}" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
                       <Grid ColumnDefinitions="76,*,38" IsVisible="{Binding IsWeightBrushActive}">
                         <TextBlock Grid.Column="0" Text="Strength" Classes="fieldLabel" />
                         <Slider Grid.Column="1" Minimum="0.05" Maximum="1.0" Value="{Binding WeightBrushStrength}" kari:SliderReset.DefaultValue="0.25" Margin="0,0,6,0" />
-                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushStrength, StringFormat='{}{0:0.##}'}" FontFamily="Consolas, Monospace" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding WeightBrushStrength, StringFormat='{}{0:0.##}'}" FontFamily="{DynamicResource KariFontMono}" FontSize="10" Foreground="{DynamicResource KariTextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                       </Grid>
 
                       <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
@@ -1953,7 +1953,7 @@
                           <DataTemplate x:DataType="vm:WeightBoneRowViewModel">
                             <Grid ColumnDefinitions="Auto,*,Auto">
                               <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="1" Text="{Binding Label}" FontFamily="Consolas, Monospace" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="7,1" />
+                              <TextBlock Grid.Column="1" Text="{Binding Label}" FontFamily="{DynamicResource KariFontMono}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="7,1" />
                               <kari:ScrubNumberBox Grid.Column="2" Label="" Value="{Binding Percent}" Minimum="0" Maximum="100" FormatString="0.#" Suffix="%" Width="64"
                                                    IsVisible="{Binding HasVertex}" IsEnabled="{Binding CanEdit}" ValueCommitted="OnVertexWeightCommitted" />
                             </Grid>

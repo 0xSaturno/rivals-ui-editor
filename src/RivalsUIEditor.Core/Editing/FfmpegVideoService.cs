@@ -34,7 +34,7 @@ public static class FfmpegVideoService
             return configuredPath;
 
         // 1. Check PATH
-        if (FindOnPath("ffmpeg.exe") is { } onPath) return onPath;
+        if (FindOnPath(OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg") is { } onPath) return onPath;
 
         // 2. Check WinGet Links & Packages (works immediately after winget install without restarting!)
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -85,6 +85,9 @@ public static class FfmpegVideoService
         }
         return null;
     }
+
+    /// <summary>WinGet only exists on Windows; elsewhere the user installs FFmpeg with the package manager.</summary>
+    public static bool CanInstall => OperatingSystem.IsWindows();
 
     private static string? FindWingetPath()
     {

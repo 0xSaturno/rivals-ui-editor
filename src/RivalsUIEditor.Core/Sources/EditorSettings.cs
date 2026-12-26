@@ -144,7 +144,7 @@ public sealed class EditorSettings
     }
 
     /// <summary>
-    /// Automatically detects the Marvel Rivals Paks directory across Steam (registry + libraryfolders.vdf),
+    /// Automatically detects the Marvel Rivals Paks directory across Steam (registry or home folder + libraryfolders.vdf),
     /// Epic Games Launcher manifests, and common install folders on all fixed drives.
     /// </summary>
     public static bool TryDetectGamePaksDirectory(out string paksPath, out string source)
@@ -287,6 +287,15 @@ public sealed class EditorSettings
 
         TryAdd(@"C:\Program Files (x86)\Steam");
         TryAdd(@"C:\Program Files\Steam");
+
+        if (OperatingSystem.IsLinux())
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            TryAdd(Path.Combine(home, ".steam/steam"));
+            TryAdd(Path.Combine(home, ".local/share/Steam"));
+            TryAdd(Path.Combine(home, ".var/app/com.valvesoftware.Steam/.local/share/Steam")); // Flatpak
+            TryAdd(Path.Combine(home, "snap/steam/common/.local/share/Steam"));
+        }
         return seen;
     }
 
@@ -437,6 +446,7 @@ public sealed class EditorSettings
     /// </summary>
     public static void EnsureOodleAvailable(string? gamePaksPath = null)
     {
+        if (!OperatingSystem.IsWindows()) return; // the game only has the Windows library; UAssetTool downloads the Linux one
         const string dllName = "oo2core_9_win64.dll";
         string targetPath = Path.Combine(AppContext.BaseDirectory, dllName);
         if (File.Exists(targetPath)) return;

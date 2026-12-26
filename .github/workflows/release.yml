@@ -14,7 +14,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            artifact: RivalsUIEditor
+          - os: ubuntu-latest
+            rid: linux-x64
+            artifact: RivalsUIEditor-linux-x64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,7 +34,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Publish
-        run: dotnet publish src/RivalsUIEditor.App/RivalsUIEditor.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+        run: dotnet publish src/RivalsUIEditor.App/RivalsUIEditor.App.csproj -c Release -r ${{ matrix.rid }} --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 
       - name: Add README and licenses
         shell: bash
@@ -40,7 +49,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: RivalsUIEditor
+          name: ${{ matrix.artifact }}
           path: |
             publish
             !publish/**/*.pdb
@@ -57,6 +66,11 @@ jobs:
         with:
           name: RivalsUIEditor
           path: app
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: RivalsUIEditor-linux-x64
+          path: app-linux
 
       - name: Create release
         env:
@@ -76,4 +90,7 @@ jobs:
           fi
           zip="$PWD/RivalsUIEditor-v$version.zip"
           (cd app && zip -r "$zip" .)
-          gh release create "v$version" "$zip" --target "$GITHUB_SHA" --title "Rivals UI Editor v$version" --generate-notes
+          tar="$PWD/RivalsUIEditor-v$version-linux-x64.tar.gz"
+          chmod +x app-linux/rivals-ui-editor # artifacts lose it
+          tar czf "$tar" -C app-linux .
+          gh release create "v$version" "$zip" "$tar" --target "$GITHUB_SHA" --title "Rivals UI Editor v$version" --generate-notes
