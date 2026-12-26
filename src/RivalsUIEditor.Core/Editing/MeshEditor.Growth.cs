@@ -175,38 +175,6 @@ public static partial class MeshEditor
 
         var grown = Append(rig, slot, m, added.ToArray());
         var order = path.Concat(Enumerable.Range(0, count).Except(path)).ToList();
-        if (Arrange(grown, order, path.Count) is not { } arranged) return null;
-
-        // Keep the old triangles and fill only what is new, so the old part looks the same in every pose.
-        var triangles = new List<int>();
-        foreach (var t in m.Triangles.Chunk(3))
-        {
-            var fan = new List<int>();
-            for (int i = 0; i < 3; i++)
-            {
-                var (a, b) = (t[i], t[(i + 1) % 3]);
-                fan.Add(a);
-                if (b < hull && a == (b + 1) % hull) fan.AddRange(onEdge.Where(e => e.Edge == b).OrderByDescending(e => e.T).Select(e => e.Vertex));
-                else if (a < hull && b == (a + 1) % hull) fan.AddRange(onEdge.Where(e => e.Edge == a).OrderBy(e => e.T).Select(e => e.Vertex));
-            }
-            var uvs = fan.SelectMany(v => new[] { grown.RegionUVs[v * 2], grown.RegionUVs[v * 2 + 1] }).ToArray();
-            triangles.AddRange(fan.Count == 3 ? fan : Triangulate(uvs, fan.Count).Select(i => fan[i]));
-        }
-        var was = Enumerable.Range(0, hull).SelectMany(e => onEdge.Where(o => o.Edge == e).OrderBy(o => o.T).Select(o => o.Vertex).Prepend(e)).ToList();
-        var shared = Enumerable.Range(0, path.Count).Where(i => was.Contains(path[i])).ToList();
-        int walked = 0;
-        for (int s = 0; s < shared.Count; s++)
-        {
-            int from = shared[s], to = shared[(s + 1) % shared.Count], steps = (to - from + path.Count) % path.Count;
-            int start = was.IndexOf(path[from]), skipped = (was.IndexOf(path[to]) - start + was.Count) % was.Count;
-            walked += skipped;
-            var pocket = Enumerable.Range(0, steps + 1).Select(i => path[(from + i) % path.Count]).Concat(Enumerable.Range(1, Math.Max(0, skipped - 1)).Reverse().Select(i => was[(start + i) % was.Count])).ToList();
-            if (pocket.Count < 3) continue;
-            triangles.AddRange(Triangulate(pocket.SelectMany(v => new[] { grown.RegionUVs[v * 2], grown.RegionUVs[v * 2 + 1] }).ToArray(), pocket.Count).Select(i => pocket[i]));
-        }
-        double filled = triangles.Chunk(3).Sum(t => Math.Abs(Side(grown.RegionUVs, t[0], t[1], t[2]))) / 2 * art.Width * art.Height;
-        if (shared.Count < 2 || walked != was.Count || Math.Abs(filled - Math.Abs(Area(ring))) > 0.01 * Math.Abs(Area(ring))) return arranged; // too tangled to fill in parts
-        var place = order.Select((v, i) => (v, i)).ToDictionary(p => p.v, p => p.i);
-        return arranged with { Triangles = triangles.Select(v => (ushort)place[v]).ToArray() };
+        return Arrange(grown, order, path.Count);
     }
 }

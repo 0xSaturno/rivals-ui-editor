@@ -179,7 +179,7 @@ public sealed partial class NameplateViewportControl : Control
     private int _dragMeshVertexIndex = -1;
     private MeshAttachment? _dragMesh;
     private MeshSnapshot? _dragMeshStartSnapshot;
-    private MeshSnapshot? _slideMeshFrom; // set while Ctrl-dragging a vertex across the picture
+    private MeshSnapshot? _slideMeshFrom; // set while dragging a vertex across the picture
     private string? _meshEditName; // what the drag did so far
     private float[]? _dragDeformFrame;
     private int _dragDeformSlotIndex = -1;
@@ -909,7 +909,8 @@ public sealed partial class NameplateViewportControl : Control
                 if (slot != null && mesh != null)
                 {
                     int bestV = HitTestMeshVertex(slot, mesh, pos);
-                    if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0)
+                    // Rig mode shapes the mesh under a picture that stays put. Bending the picture is a deform, keyed in Animate mode.
+                    if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0 || (bestV >= 0 && _editorMode == EditorMode.Rig))
                     {
                         PressMeshTopology(e, slot, mesh, bestV, pos);
                         e.Handled = true;
@@ -921,7 +922,7 @@ public sealed partial class NameplateViewportControl : Control
                         _dragMeshVertexIndex = bestV;
                         _dragDeformSlotIndex = slot.Data.Index;
                         _dragDeformFrame = null;
-                        _dragMeshStartSnapshot = _editorMode == EditorMode.Rig ? MeshEditor.TakeSnapshot(mesh, _rigState.Document) : null;
+                        _dragMeshStartSnapshot = null;
                         e.Pointer.Capture(this);
                         InvalidateVisual();
                         e.Handled = true;
@@ -1062,7 +1063,7 @@ public sealed partial class NameplateViewportControl : Control
         WeightEditor.PaintBrush(_rigState, slot, mesh, _options.SelectedBoneIndex, wx, wy, radiusWorld, _weightBrushStrength, _weightBrushMode);
     }
 
-    /// <summary>Alt+click deletes the vertex. Ctrl+press adds one, or takes the one under the mouse, and dragging slides it across the picture.</summary>
+    /// <summary>Alt+click deletes the vertex. Pressing one takes it, and Ctrl+press elsewhere adds one. Dragging then slides it across the picture, with Shift along an edge.</summary>
     private void PressMeshTopology(PointerPressedEventArgs e, SlotState slot, MeshAttachment mesh, int vertex, Point pos)
     {
         var atlas = _rigState!.Document.Atlas;
@@ -1551,17 +1552,12 @@ public sealed partial class NameplateViewportControl : Control
                 {
                     // A click with a shaky hand moves nothing. Where the outline would break, the vertex waits at the last good spot.
                     if ((_dragHudText != null || Point.Distance(pos, _pressStartPos) >= 3) &&
-                        MeshEditor.SlideVertex(_rigState, slot, _slideMeshFrom, _dragMeshVertexIndex, wx, wy) is { } moved)
+                        MeshEditor.SlideVertex(_rigState, slot, _slideMeshFrom, _dragMeshVertexIndex, wx, wy, alongEdge: e.KeyModifiers.HasFlag(KeyModifiers.Shift)) is { } moved)
                     {
                         MeshEditor.RestoreSnapshot(_dragMesh, moved, _rigState.Document.Atlas);
-                        _meshEditName ??= "Reshape Mesh";
-                        _dragHudText = $"Reshape Vertex #{_dragMeshVertexIndex}  ({wx:F1}, {wy:F1})";
+                        _meshEditName ??= "Move Mesh Vertex";
+                        _dragHudText = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? $"Vertex #{_dragMeshVertexIndex} along edge" : $"Vertex #{_dragMeshVertexIndex}  ({wx:F1}, {wy:F1})";
                     }
-                }
-                else if (_editorMode == EditorMode.Rig)
-                {
-                    MeshEditor.MoveVertexWorld(_rigState, slot, _dragMesh, _dragMeshVertexIndex, wx, wy);
-                    _dragHudText = $"Rig Vertex #{_dragMeshVertexIndex}  ({wx:F1}, {wy:F1})";
                 }
                 else
                 {
@@ -1763,11 +1759,8 @@ public sealed partial class NameplateViewportControl : Control
             while (delta > 180f) delta -= 360f;
             while (delta < -180f) delta += 360f;
 
-            // If parent reflects (det < 0), flip rotation sign
-            float det = _dragParentA * _dragParentD - _dragParentB * _dragParentC;
-            if (det < 0f) delta = -delta;
-
-            float newRot = _dragStartPose.Rotation + delta;
+            float newRot = _dragStartPose.Rotation + BoneCompensationHelper.LocalTurn(_dragStartPose, (_imageDrag ?? _rigState!.Bones[_dragBoneIndex]).Data.TransformMode,
+                _dragParentA, _dragParentB, _dragParentC, _dragParentD, delta);
             if (fineSnap) newRot = MathF.Round(newRot / 5f) * 5f;
             _dragHudText = $"Rotate  {newRot:F1}° ({newRot - _dragStartPose.Rotation:+0.0;-0.0}°)";
             return _dragStartPose with { Rotation = newRot };
@@ -1863,8 +1856,9 @@ public sealed partial class NameplateViewportControl : Control
             parent.WorldToLocal(_createCurWx, _createCurWy, out float lx1, out float ly1);
             float dx = lx1 - lx0, dy = ly1 - ly0;
             float len = MathF.Sqrt(dx * dx + dy * dy);
-            float rot = len > 2f ? MathF.Atan2(dy, dx) * (180f / MathF.PI) : 0f;
-            CreateBoneCommitted?.Invoke(parentIdx, lx0, ly0, rot, len < 2f ? 0f : len);
+            bool click = float.Hypot(_createCurWx - _createStartWx, _createCurWy - _createStartWy) < 2f;
+            float rot = click ? 0f : MathF.Atan2(dy, dx) * (180f / MathF.PI);
+            CreateBoneCommitted?.Invoke(parentIdx, lx0, ly0, rot, click ? 0f : len);
             InvalidateVisual();
             e.Handled = true;
             return;
@@ -1885,8 +1879,7 @@ public sealed partial class NameplateViewportControl : Control
             var before = _dragMeshStartSnapshot;
             var deformFrame = _dragDeformFrame;
             int deformSlot = _dragDeformSlotIndex;
-            bool wasPaint = _isPaintingWeights;
-            string? name = _slideMeshFrom != null ? _meshEditName : wasPaint ? "Paint Mesh Weights" : "Move Mesh Vertex";
+            string? name = _slideMeshFrom != null ? _meshEditName : "Paint Mesh Weights";
             _slideMeshFrom = null;
             _dragMesh = null;
             _dragMeshVertexIndex = -1;

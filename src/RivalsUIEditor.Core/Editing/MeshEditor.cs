@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
+using SkiaSharp;
 
 namespace RivalsUIEditor.Core.Editing;
 
@@ -179,84 +180,57 @@ public static partial class MeshEditor
         return world;
     }
 
-    /// <summary>
-    /// Moves a single vertex to a new world coordinate in Rig Mode (works for both unweighted and weighted meshes).
-    /// </summary>
-    public static void MoveVertexWorld(RigState rig, SlotState slot, MeshAttachment mesh, int vertexIndex, float newWorldX, float newWorldY)
-    {
-        int vertCount = mesh.VertexData.WorldVerticesLength / 2;
-        if (vertexIndex < 0 || vertexIndex >= vertCount) return;
-
-        var vd = mesh.VertexData;
-        if (!vd.IsWeighted)
-        {
-            slot.Bone.WorldToLocal(newWorldX, newWorldY, out float lx, out float ly);
-            vd.Vertices[vertexIndex * 2] = lx;
-            vd.Vertices[vertexIndex * 2 + 1] = ly;
-        }
-        else
-        {
-            // Re-project the new world position into each bound bone's local coordinates cleanly!
-            var bones = vd.Bones!;
-            var verts = vd.Vertices;
-            int vIdx = 0, bi = 0;
-            for (int i = 0; i < vertCount; i++)
-            {
-                int count = bones[vIdx++];
-                if (i == vertexIndex)
-                {
-                    for (int k = 0; k < count; k++)
-                    {
-                        var bone = rig.Bones[bones[vIdx + k]];
-                        bone.WorldToLocal(newWorldX, newWorldY, out float lx, out float ly);
-                        verts[bi + k * 3] = lx;
-                        verts[bi + k * 3 + 1] = ly;
-                    }
-                    break;
-                }
-                vIdx += count;
-                bi += count * 3;
-            }
-        }
-    }
-
     // Vertex tools: each takes the mesh as a snapshot and returns the edited one, or null when the edit would break the mesh.
 
     /// <summary>
-    /// Adds a vertex under a world point without changing the picture. Within <paramref name="reach"/> of the outline it becomes part of the outline.
+    /// Adds a vertex under a world point without changing the picture. Within <paramref name="reach"/> of the outline it becomes part of the outline,
+    /// and within half of that it goes onto an inner edge, because a vertex right next to an edge makes a triangle too thin to bend well.
     /// Null when the point is off the mesh.
     /// </summary>
     public static MeshSnapshot? AddVertex(RigState rig, SlotState slot, MeshSnapshot mesh, float worldX, float worldY, float reach, out int index)
     {
         var world = WorldOf(rig, slot, mesh);
         int count = world.Length / 2, hull = mesh.HullLength;
-        var order = Enumerable.Range(0, count).ToList();
-        (int V, float Share)[]? mix = null;
-        index = count;
-        for (int i = 0; i < hull; i++)
+        SKPoint At(int v) => new(world[v * 2], world[v * 2 + 1]);
+        ((int A, int B) Edge, float Distance, float T) Nearest(IEnumerable<(int A, int B)> edges) => edges.Select(e =>
         {
-            int j = (i + 1) % hull;
-            float dx = world[j * 2] - world[i * 2], dy = world[j * 2 + 1] - world[i * 2 + 1];
-            float t = Math.Clamp(((worldX - world[i * 2]) * dx + (worldY - world[i * 2 + 1]) * dy) / MathF.Max(dx * dx + dy * dy, 1e-9f), 0f, 1f);
-            float distance = float.Hypot(world[i * 2] + dx * t - worldX, world[i * 2 + 1] + dy * t - worldY);
-            if (distance > reach) continue;
-            (reach, index, mix) = (distance, i + 1, new[] { (i, 1f - t), (j, t) });
-        }
-        bool onOutline = mix != null;
-        mix ??= Locate(world, mesh.Triangles, worldX, worldY);
+            var (distance, t) = Along(new SKPoint(worldX, worldY), At(e.A), At(e.B));
+            return (e, distance, t);
+        }).DefaultIfEmpty(((0, 0), float.MaxValue, 0f)).MinBy(e => e.Item2);
+
+        var at = Nearest(Enumerable.Range(0, hull).Select(i => (i, (i + 1) % hull)));
+        bool onOutline = at.Distance <= reach;
+        if (!onOutline) at = Nearest(EdgesOf(mesh.Triangles));
+        index = onOutline ? at.Edge.A + 1 : count;
+        var mix = onOutline || at.Distance <= reach / 2 ? new (int V, float Share)[] { (at.Edge.A, 1f - at.T), (at.Edge.B, at.T) } : Locate(world, mesh.Triangles, worldX, worldY);
         if (mix.Length == 0 || mix.Min(m => m.Share) < -1e-4f) return null;
+        var order = Enumerable.Range(0, count).ToList();
         order.Insert(index, count);
         return Arrange(Append(rig, slot, mesh, mix), order, onOutline ? hull + 1 : hull);
     }
 
+    /// <summary>Every edge of the triangles once, with the lower vertex first.</summary>
+    private static IEnumerable<(int A, int B)> EdgesOf(ushort[] triangles) =>
+        triangles.Chunk(3).SelectMany(t => new (int A, int B)[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).Select(e => (A: Math.Min(e.A, e.B), B: Math.Max(e.A, e.B))).Distinct();
+
     /// <summary>
     /// Moves a vertex across the picture while the picture stays where it is, so the mesh can be fitted to the art.
+    /// With <paramref name="alongEdge"/> it only goes along the edge nearest to the point, up to just before the vertex at the other end.
     /// Null when the outline would cross itself or lose an inner vertex.
     /// </summary>
-    public static MeshSnapshot? SlideVertex(RigState rig, SlotState slot, MeshSnapshot mesh, int vertex, float worldX, float worldY)
+    public static MeshSnapshot? SlideVertex(RigState rig, SlotState slot, MeshSnapshot mesh, int vertex, float worldX, float worldY, bool alongEdge = false)
     {
-        var at = Locate(WorldOf(rig, slot, mesh), mesh.Triangles, worldX, worldY);
-        if (at.Length == 0) return null;
+        var world = WorldOf(rig, slot, mesh);
+        if (alongEdge)
+        {
+            SKPoint At(int v) => new(world[v * 2], world[v * 2 + 1]);
+            var (_, t, end) = EdgesOf(mesh.Triangles).Where(e => e.A == vertex || e.B == vertex).Select(e => e.A + e.B - vertex)
+                .Select(other => (Along(new SKPoint(worldX, worldY), At(vertex), At(other)), other)).Select(e => (e.Item1.Distance, e.Item1.T, e.other)).DefaultIfEmpty((0f, 0f, vertex)).MinBy(e => e.Item1);
+            t = Math.Min(t, 0.95f);
+            (worldX, worldY) = (At(vertex).X * (1 - t) + At(end).X * t, At(vertex).Y * (1 - t) + At(end).Y * t);
+        }
+        var at = Locate(world, mesh.Triangles, worldX, worldY);
+        if (at.Length == 0 || (vertex >= mesh.HullLength && at.Min(m => m.Share) < -1e-4f)) return null; // an inner vertex has no place off the picture
         // Not past the picture's own borders: there is nothing to show there.
         var area = PackedCorners((slot.Attachment as MeshAttachment)?.Region);
         float u = Math.Clamp(at.Sum(m => m.Share * mesh.RegionUVs[m.V * 2]), area[0], area[4]);
@@ -264,8 +238,8 @@ public static partial class MeshEditor
         var mix = Locate(mesh.RegionUVs, at.Select(m => (ushort)m.V).ToArray(), u, v); // the same triangle, or the vertex would jump away from the mouse on a bent mesh
         if (mix.Length == 0) return null;
         var order = Enumerable.Range(0, mesh.RegionUVs.Length / 2).ToList();
-        order[vertex] = order.Count;
-        return Arrange(Append(rig, slot, mesh, mix), order, mesh.HullLength);
+        int moved = order[vertex] = order.Count;
+        return Arrange(Append(rig, slot, mesh, mix) with { Triangles = mesh.Triangles.Select(v => v == vertex ? (ushort)moved : v).ToArray() }, order, mesh.HullLength);
     }
 
     /// <summary>
@@ -383,24 +357,49 @@ public static partial class MeshEditor
         };
     }
 
-    /// <summary>Keeps the listed vertices in this order, the outline first, and builds new triangles. Null when the outline is broken.</summary>
+    /// <summary>
+    /// Keeps the listed vertices in this order, the outline first, and fits the triangles to them. Old edges stay where they can, because a bent
+    /// picture jumps when it is cut into other triangles. Null when the outline is broken.
+    /// </summary>
     private static MeshSnapshot? Arrange(MeshSnapshot m, List<int> order, int hull)
     {
         var starts = PairStarts(m);
         float[] Pick(float[] data, int perPair) => order.SelectMany(v => data[(starts[v] * perPair)..(starts[v + 1] * perPair)]).ToArray();
         var uvs = order.SelectMany(v => new[] { m.RegionUVs[v * 2], m.RegionUVs[v * 2 + 1] }).ToArray();
         if (!IsOutlineSound(uvs, hull)) return null;
+
+        var place = order.Select((v, i) => (v, i)).ToDictionary(p => p.v, p => p.i);
+        var edges = EdgesOf(m.Triangles).Where(e => place.ContainsKey(e.A) && place.ContainsKey(e.B))
+            .OrderByDescending(e => e.B) // of two that cross the later one wins, so a moved vertex (it has the highest number) gives way
+            .Select(e => (place[e.A], place[e.B])).ToList();
+        int stride = m.Bones == null ? 2 : 3;
+        var frames = m.DeformKeys.SelectMany(k => k.Frames).Where(f => f.Length == starts[^1] * 2).ToArray();
+
+        // Whether the picture looks the same with edge p-q instead of a-b, at rest, in every deform key and however the bones move.
+        // The most it could shift is where the two edges cross.
+        bool Stays(int a, int b, int p, int q)
+        {
+            double sideA = Side(uvs, p, q, a), sideP = Side(uvs, a, b, p);
+            double t = sideA / (sideA - Side(uvs, p, q, b)), u = sideP / (sideP - Side(uvs, a, b, q));
+            var byBone = new (int V, double Share)[] { (order[a], 1 - t), (order[b], t), (order[p], u - 1), (order[q], -u) }.SelectMany(e =>
+                Enumerable.Range(starts[e.V], starts[e.V + 1] - starts[e.V]).Select(pair =>
+                    (Bone: m.Bones?[pair + e.V + 1] ?? 0, Pair: pair, Share: e.Share * (m.Bones == null ? 1f : m.Vertices[pair * 3 + 2])))).GroupBy(x => x.Bone).ToArray();
+            bool Still(float[] data, int step) => byBone.All(bone =>
+                Math.Abs(bone.Sum(x => x.Share * data[x.Pair * step])) < 0.05 && Math.Abs(bone.Sum(x => x.Share * data[x.Pair * step + 1])) < 0.05);
+            return byBone.All(bone => Math.Abs(bone.Sum(x => x.Share)) < 0.001) && Still(m.Vertices, stride) && frames.All(f => Still(f, 2));
+        }
+
         return m with
         {
             WorldVerticesLength = order.Count * 2,
             RegionUVs = uvs,
             Bones = m.Bones == null ? null : order.SelectMany(v => m.Bones[(starts[v] + v)..(starts[v + 1] + v + 1)]).ToArray(),
-            Vertices = Pick(m.Vertices, m.Bones == null ? 2 : 3),
+            Vertices = Pick(m.Vertices, stride),
             DeformKeys = EditFrames(m, starts[^1], f => Pick(f, 2)),
             HullLength = hull,
             // shortcut: fold lines drawn inside the mesh in Spine are dropped, keep them if someone needs them back in Spine (the game ignores them)
             Edges = m.Edges == null ? null : Enumerable.Range(0, hull).SelectMany(i => new[] { (ushort)(i * 2), (ushort)((i + 1) % hull * 2) }).ToArray(),
-            Triangles = Triangulate(uvs, hull)
+            Triangles = Triangulate(uvs, hull, edges, Stays)
         };
     }
 
@@ -613,8 +612,9 @@ public static partial class MeshEditor
     /// <summary>
     /// Constrained Delaunay triangulation in UV space: cuts the outline into ears, splits them at the inner vertices, then flips edges
     /// until the triangles are as round as they get. It fills exactly the outline, also a concave one.
+    /// Edges to <paramref name="keep"/> go in again where they fit, and only flip where <paramref name="mayFlip"/> allows it.
     /// </summary>
-    private static ushort[] Triangulate(float[] uvs, int hull)
+    private static ushort[] Triangulate(float[] uvs, int hull, List<(int A, int B)>? keep = null, Func<int, int, int, int, bool>? mayFlip = null)
     {
         // A triangle is three entries: each of its edges, in turning order, leads to the corner across from it.
         var corners = new Dictionary<(int A, int B), int>();
@@ -652,16 +652,62 @@ public static partial class MeshEditor
         }
 
         (double, double) At(int i) => (uvs[i * 2], uvs[i * 2 + 1]);
-        var suspects = new Stack<(int A, int B)>(corners.Keys);
-        while (suspects.TryPop(out var edge))
+        bool IsInner((int A, int B) e) => corners.ContainsKey(e) && corners.ContainsKey((e.B, e.A));
+        // Turns the edge between two triangles into the other diagonal, when they form a shape that has one.
+        bool Flip(int a, int b, Func<int, int, bool> wanted)
         {
-            var (a, b) = edge;
-            if (!corners.TryGetValue((a, b), out int p) || !corners.TryGetValue((b, a), out int q)) continue; // on the outline, or already flipped
-            if (Side(uvs, a, q, p) <= Flat || Side(uvs, q, b, p) <= Flat) continue;
-            if (Side(uvs, a, b, p) > Flat && Side(uvs, b, a, q) > Flat && !InCircumcircle(At(q), At(a), At(b), At(p))) continue;
+            int p = corners[(a, b)], q = corners[(b, a)];
+            if (Side(uvs, a, q, p) <= Flat || Side(uvs, q, b, p) <= Flat || !wanted(p, q)) return false;
             Remove(a, b, p); Remove(b, a, q);
             Add(a, q, p); Add(q, b, p);
-            foreach (var next in new[] { (a, q), (q, b), (b, p), (p, a) }) suspects.Push(next);
+            return true;
+        }
+        void MakeRound(Func<int, int, int, int, bool> allowed)
+        {
+            var suspects = new Stack<(int A, int B)>(corners.Keys);
+            while (suspects.TryPop(out var edge))
+            {
+                if (!IsInner(edge)) continue; // on the outline, or already flipped
+                var (a, b) = edge;
+                int p = corners[(a, b)], q = corners[(b, a)];
+                if (!Flip(a, b, (_, _) => (Side(uvs, a, b, p) <= Flat || Side(uvs, b, a, q) <= Flat || InCircumcircle(At(q), At(a), At(b), At(p))) && allowed(a, b, p, q))) continue;
+                foreach (var next in new[] { (a, q), (q, b), (b, p), (p, a) }) suspects.Push(next);
+            }
+        }
+        MakeRound((_, _, _, _) => true);
+        if (keep != null)
+        {
+            var kept = new HashSet<(int, int)>();
+            foreach (var (from, to) in keep)
+            {
+                // An edge with vertices on it goes in piece by piece.
+                double dx = uvs[to * 2] - (double)uvs[from * 2], dy = uvs[to * 2 + 1] - (double)uvs[from * 2 + 1], length = dx * dx + dy * dy;
+                double Along(int p) => ((uvs[p * 2] - (double)uvs[from * 2]) * dx + (uvs[p * 2 + 1] - (double)uvs[from * 2 + 1]) * dy) / length;
+                var stops = Enumerable.Range(0, uvs.Length / 2).Where(p => p != from && p != to && Math.Pow(Side(uvs, from, to, p), 2) < 1e-10 * length && Along(p) is > 0 and < 1)
+                    .OrderBy(Along).Prepend(from).Append(to).ToArray();
+                for (int i = 1; i < stops.Length; i++)
+                {
+                    Insert(stops[i - 1], stops[i]);
+                    kept.Add((stops[i - 1], stops[i])); kept.Add((stops[i], stops[i - 1]));
+                }
+            }
+            MakeRound((a, b, _, _) => !kept.Contains((a, b)));
+            MakeRound(mayFlip!);
+        }
+
+        // Flips whatever crosses a-b until it is an edge. Leaves it out when it would leave the outline.
+        void Insert(int a, int b)
+        {
+            if (corners.ContainsKey((a, b)) || corners.ContainsKey((b, a))) return;
+            bool Crosses(int c, int d) => Side(uvs, a, b, c) * Side(uvs, a, b, d) < 0 && Side(uvs, c, d, a) * Side(uvs, c, d, b) < 0;
+            var crossing = new Queue<(int A, int B)>(corners.Keys.Where(e => (e.A < e.B || !IsInner(e)) && Crosses(e.A, e.B)));
+            if (crossing.Any(e => !IsInner(e))) return;
+            for (int left = crossing.Count * crossing.Count + 1; left > 0 && crossing.TryDequeue(out var e); left--)
+            {
+                var made = (0, 0);
+                if (!Flip(e.A, e.B, (p, q) => { made = (p, q); return true; })) crossing.Enqueue(e);
+                else if (Crosses(made.Item1, made.Item2)) crossing.Enqueue(made);
+            }
         }
         return corners.Where(t => t.Key.A < t.Key.B && t.Key.A < t.Value)
             .SelectMany(t => new[] { (ushort)t.Key.A, (ushort)t.Key.B, (ushort)t.Value }).ToArray();

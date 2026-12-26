@@ -62,17 +62,11 @@ public static class NameplateTemplateFactory
         rig.UpdateWorldTransform();
         var p = rig.Bones[parent];
 
-        float sx = MathF.Sqrt(p.A * p.A + p.C * p.C);
-        float sy = MathF.Sqrt(p.B * p.B + p.D * p.D);
-        if (sx < 1e-6f || sy < 1e-6f) return;
+        if (MathF.Abs(p.A * p.D - p.B * p.C) < 1e-10f) return; // squashed flat
 
-        p.WorldToLocal(bone.X, bone.Y, out float lx, out float ly);
+        var upright = new BoneState(bone) { A = 1f, D = 1f, WorldX = bone.X, WorldY = bone.Y };
+        BoneCompensationHelper.KeepInPlace(BonePose.FromData(bone), upright, p).ApplyToData(bone);
         bone.ParentIndex = parent;
-        bone.X = lx;
-        bone.Y = ly;
-        bone.Rotation = -MathF.Atan2(p.C, p.A) * 180f / MathF.PI;
-        bone.ScaleX = 1f / sx;
-        bone.ScaleY = 1f / sy;
     }
 
     /// <summary>Deepest bone that every existing slot hangs under (root when the slots share nothing more).</summary>

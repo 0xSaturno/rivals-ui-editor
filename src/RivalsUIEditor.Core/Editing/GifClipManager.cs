@@ -48,6 +48,7 @@ public static class GifClipManager
         NameplateTemplateFactory.AttachToContentBone(doc, gifBone, anim);
         doc.Bones.Add(gifBone);
 
+        PngLayerImporter.EndMasksBelowNewLayers(doc);
         int newSlotIdx = doc.Slots.Count;
         doc.Slots.Add(new SlotData
         {

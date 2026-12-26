@@ -106,6 +106,25 @@ public static class PngLayerImporter
         return new AddImageLayersCommand(doc, doc.Atlas, newAtlas, entries);
     }
 
+    /// <summary>
+    /// Ends effect masks that run on to the top of the stack at the picture that is on top now, so they don't cut away a layer added above it.
+    /// What they cut so far stays the same. Returns the masks with their old ends.
+    /// shortcut: the card's own cutout is told by starting in the lower half of the stack and stays open, let people pick a mask's end if a rig breaks that.
+    /// </summary>
+    internal static List<(ClippingAttachment Mask, int End)> EndMasksBelowNewLayers(RigDocument doc)
+    {
+        var all = doc.Skins.SelectMany(s => s.Attachments).SelectMany(slot => slot.Value.Values, (slot, attachment) => (Slot: slot.Key, Attachment: attachment)).ToList();
+        int top = all.Where(a => a.Attachment is RegionAttachment or MeshAttachment).Select(a => a.Slot).DefaultIfEmpty(-1).Max();
+        var open = new List<(ClippingAttachment Mask, int End)>();
+        foreach (var (slot, attachment) in all)
+            if (attachment is ClippingAttachment mask && mask.EndSlotIndex < slot && slot < top && slot >= doc.Slots.Count / 2)
+            {
+                open.Add((mask, mask.EndSlotIndex));
+                mask.EndSlotIndex = top;
+            }
+        return open;
+    }
+
     private static string SanitizeIdentifier(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
@@ -138,6 +157,7 @@ public sealed class AddImageLayersCommand : IEditorCommand
     private readonly List<AddImageLayerEntry> _entries;
     private SkinData? _targetSkin;
     private bool _createdDefaultSkin;
+    private List<(ClippingAttachment Mask, int End)> _endedMasks = new();
 
     public string Description => _entries.Count == 1
         ? $"Add Image Layer '{_entries[0].Slot.Name}'"
@@ -169,6 +189,7 @@ public sealed class AddImageLayersCommand : IEditorCommand
             _createdDefaultSkin = true;
         }
 
+        _endedMasks = PngLayerImporter.EndMasksBelowNewLayers(_doc);
         foreach (var entry in _entries)
         {
             entry.Bone.Index = _doc.Bones.Count;
@@ -187,6 +208,7 @@ public sealed class AddImageLayersCommand : IEditorCommand
 
     public void Undo()
     {
+        foreach (var (mask, end) in _endedMasks) mask.EndSlotIndex = end;
         for (int i = _entries.Count - 1; i >= 0; i--)
         {
             var entry = _entries[i];

@@ -141,21 +141,8 @@ public static class RigDeletionManager
         var bState = rig.Bones[boneIndex];
         var pState = rig.Bones[newParentIndex];
 
-        pState.WorldToLocal(bState.WorldX, bState.WorldY, out float lx, out float ly);
-        float pDet = pState.A * pState.D - pState.B * pState.C;
-        float lRot = pState.WorldToLocalRotation(bState.WorldRotationX);
-        if (pDet < 0f) lRot = -lRot;
-        float pSx = MathF.Max(1e-4f, pState.WorldScaleX);
-        float pSy = MathF.Max(1e-4f, pState.WorldScaleY);
-        float lSx = bd.ScaleX < 0 ? -(bState.WorldScaleX / pSx) : (bState.WorldScaleX / pSx);
-        float lSy = bd.ScaleY < 0 ? -(bState.WorldScaleY / pSy) : (bState.WorldScaleY / pSy);
-
         bd.ParentIndex = newParentIndex;
-        bd.X = lx;
-        bd.Y = ly;
-        bd.Rotation = lRot;
-        bd.ScaleX = lSx;
-        bd.ScaleY = lSy;
+        BoneCompensationHelper.KeepInPlace(BonePose.FromData(bd), bState, pState).ApplyToData(bd);
 
         // 2. DFS pre-order topological sort starting from root (0) so every parent precedes its children
         //    and children appear grouped directly beneath their parent in the hierarchy list.

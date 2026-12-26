@@ -13,7 +13,8 @@ public sealed record MultiBoneDragTarget(
     float ParentA,
     float ParentB,
     float ParentC,
-    float ParentD)
+    float ParentD,
+    TransformMode Mode)
 {
     public float ParentDet => ParentA * ParentD - ParentB * ParentC;
 }
@@ -231,7 +232,7 @@ public static class MultiLayerTransformHelper
                 pd = rig.ScaleY;
             }
 
-            list.Add(new MultiBoneDragTarget(bIdx, pose, bone.WorldX, bone.WorldY, pa, pb, pc, pd));
+            list.Add(new MultiBoneDragTarget(bIdx, pose, bone.WorldX, bone.WorldY, pa, pb, pc, pd, bone.Data.TransformMode));
         }
         return list;
     }
@@ -283,13 +284,12 @@ public static class MultiLayerTransformHelper
             float dwy = newWy - t.StartWorldY;
 
             WorldDeltaToParentLocal(t, dwx, dwy, out float dlx, out float dly);
-            float localDeltaDeg = t.ParentDet < 0f ? -deltaDeg : deltaDeg;
 
             result[t.BoneIndex] = t.StartPose with
             {
                 X = t.StartPose.X + dlx,
                 Y = t.StartPose.Y + dly,
-                Rotation = t.StartPose.Rotation + localDeltaDeg
+                Rotation = t.StartPose.Rotation + BoneCompensationHelper.LocalTurn(t.StartPose, t.Mode, t.ParentA, t.ParentB, t.ParentC, t.ParentD, deltaDeg)
             };
         }
         return result;

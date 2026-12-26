@@ -408,7 +408,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsWeightBrushActive));
         OnPropertyChanged(nameof(IsCreateBoneTool));
         if (ActiveTool is ViewportTool.CreateBone or ViewportTool.EditMesh)
-            IsRigMode = true; // Edit Mesh can go back to Animate, where dragging a vertex keys a deform
+            IsRigMode = true; // Edit Mesh can go back to Animate, where dragging a vertex bends the picture and keys a deform
 
         if (ActiveTool is ViewportTool.EditMesh or ViewportTool.Weights)
         {
@@ -425,7 +425,7 @@ public sealed partial class MainViewModel
             if (slot != null && mesh != null)
             {
                 StatusText = ActiveTool == ViewportTool.EditMesh
-                    ? $"Edit Mesh: '{mesh.Name}' ({mesh.VertexData.WorldVerticesLength / 2} verts) — Ctrl+click adds a vertex, Ctrl+drag moves one without bending the picture, Alt+click deletes one."
+                    ? $"Edit Mesh: '{mesh.Name}' ({mesh.VertexData.WorldVerticesLength / 2} verts) — Ctrl+click adds a vertex, Alt+click deletes one. Dragging one keeps the picture in place, with Shift it follows an edge."
                     : $"Paint Weights: '{mesh.Name}' → " + (SelectedBone == null
                         ? "no bone selected, click one to paint its weights."
                         : $"bone '{SelectedBone.Name}' — paint vertices in viewport, click a bone or mesh to switch.");
@@ -576,6 +576,7 @@ public sealed partial class MainViewModel
         SyncMeshAndWeightsInspector();
         PushRenderOptions();
         ViewportRedrawRequested?.Invoke();
+        SelectedSlot.SyncFromState(); // shows its MESH badge
         StatusText = $"Converted '{key}' to 4-vertex MeshAttachment.";
     }
 
@@ -748,7 +749,9 @@ public sealed partial class MainViewModel
     {
         if (CurrentDocument == null) return;
         int parentIdx = SelectedBone?.Index ?? (SelectedSlot != null ? FindPrimaryBoneForSlot(SelectedSlot.Slot) : 0);
-        HandleCreateBoneCommitted(parentIdx, 20f, 0f, 0f, 50f);
+        // From the parent's tip and as long as the parent: a fixed length came out huge under scaled-up bones
+        float length = CurrentDocument.Bones[parentIdx].Length, scale = CurrentRigState?.Bones[parentIdx].WorldScaleX ?? 1f;
+        HandleCreateBoneCommitted(parentIdx, length, 0f, 0f, length > 0f ? length : 50f / (scale > 0.01f ? scale : 1f));
     }
 
     public void HandleCreateBoneCommitted(int parentIdx, float lx, float ly, float rotation, float length)

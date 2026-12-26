@@ -636,7 +636,7 @@
 
             <Border Height="1" Background="#28FFFFFF" Margin="3,4" />
 
-            <Button Classes="iconTool toolMesh" Classes.active="{Binding IsEditMeshTool}" Command="{Binding SetToolCommand}" CommandParameter="EditMesh" ToolTip.Tip="Edit Mesh Vertices in Rig mode (M)&#10;To key a deform, go back to Animate mode and drag a vertex">
+            <Button Classes="iconTool toolMesh" Classes.active="{Binding IsEditMeshTool}" Command="{Binding SetToolCommand}" CommandParameter="EditMesh" ToolTip.Tip="Edit Mesh Vertices (M)&#10;Rig mode: change the mesh, the picture stays&#10;Animate mode: drag a vertex to bend the picture and key a deform">
               <StackPanel Spacing="3">
                 <PathIcon Classes="sm" Data="{StaticResource Icon.Mesh}" />
                 <TextBlock Text="Mesh" />
@@ -1864,14 +1864,14 @@
                             <TextBlock Text="Reset to Rectangle" />
                           </StackPanel>
                         </Button>
-                        <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Command="{Binding SetToolCommand}" CommandParameter="EditMesh">
+                        <Button Grid.Row="2" Grid.Column="2" Classes="gridActionBtn" Command="{Binding SetToolCommand}" CommandParameter="EditMesh"
+                                ToolTip.Tip="Ctrl+click adds a vertex&#10;Alt+click deletes one&#10;Drag moves one, the picture stays&#10;Shift+drag moves it along an edge">
                           <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Classes="xs" Data="{StaticResource Icon.Mesh}" Foreground="{DynamicResource KariAccent}" />
                             <TextBlock Text="Edit Vertices (M)" />
                           </StackPanel>
                         </Button>
                       </Grid>
-                      <TextBlock Text="Edit Vertices switches to Rig mode:&#10;Ctrl+click: add a vertex&#10;Alt+click: delete a vertex&#10;Ctrl+drag: move a vertex, picture stays&#10;To key a deform, go back to Animate mode and drag a vertex." FontSize="11" Foreground="{DynamicResource KariTextSecondary}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
 

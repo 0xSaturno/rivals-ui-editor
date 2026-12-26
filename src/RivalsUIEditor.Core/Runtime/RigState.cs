@@ -81,7 +81,8 @@ public sealed class BoneState
         float rad = worldDeg * (MathF.PI / 180f);
         float sin = MathF.Sin(rad);
         float cos = MathF.Cos(rad);
-        return MathF.Atan2(sin * A - cos * C, cos * D - sin * B) * (180f / MathF.PI);
+        float side = A * D - B * C < 0f ? -1f : 1f; // under a mirrored bone it would point the opposite way
+        return MathF.Atan2((sin * A - cos * C) * side, (cos * D - sin * B) * side) * (180f / MathF.PI);
     }
 }
 

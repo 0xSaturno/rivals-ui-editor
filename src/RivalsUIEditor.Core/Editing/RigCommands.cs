@@ -687,52 +687,65 @@ public static class BoneCompensationHelper
         BonePose beforePose,
         BonePose afterPose,
         bool compensateChildren)
+        => ComputeMultiBoneEditWithCompensation(doc, new[] { (boneIndex, beforePose, afterPose) }, compensateChildren);
+
+    private const float RadToDeg = 180f / MathF.PI;
+
+    /// <summary>
+    /// The pose that leaves a bone exactly where <paramref name="world"/> has it while its parent goes to <paramref name="parent"/>.
+    /// Under an uneven scale that takes shear too: dividing the scales alone stretched the bone a bit more with every turn of its parent.
+    /// </summary>
+    public static BonePose KeepInPlace(BonePose pose, BoneState world, BoneState parent)
     {
-        var list = new List<(int, BonePose, BonePose)> { (boneIndex, beforePose, afterPose) };
-        if (!compensateChildren) return list;
+        float det = parent.A * parent.D - parent.B * parent.C;
+        if (MathF.Abs(det) < 1e-10f) return pose; // the parent is squashed flat, nothing brings the bone back
+        parent.WorldToLocal(world.WorldX, world.WorldY, out float x, out float y);
+        pose = pose with { X = x, Y = y };
+        float Near(float angle) => pose.Rotation + MathF.IEEERemainder(angle - pose.Rotation, 360f); // no jump by a full turn
 
-        // Collect direct children
-        var childIndices = new List<int>();
-        for (int i = 0; i < doc.Bones.Count; i++)
-            if (doc.Bones[i].ParentIndex == boneIndex)
-                childIndices.Add(i);
-
-        if (childIndices.Count == 0) return list;
-
-        // Evaluate world transforms BEFORE edit
-        var beforeRig = new RigState(doc);
-        beforeRig.SetToSetupPose();
-        beforePose.ApplyToState(beforeRig.Bones[boneIndex]);
-        beforeRig.UpdateWorldTransform(disableConstraints: true);
-
-        var childWorlds = new List<(int idx, BonePose origLocal, float wx, float wy, float wRot, float wSx, float wSy)>();
-        foreach (int ci in childIndices)
+        var (pa, pb, pc, pd, parentTurn) = (parent.A, parent.B, parent.C, parent.D, 0f);
+        switch (world.Data.TransformMode)
         {
-            var cb = beforeRig.Bones[ci];
-            childWorlds.Add((ci, BonePose.FromData(doc.Bones[ci]), cb.WorldX, cb.WorldY, cb.WorldRotationX, cb.WorldScaleX, cb.WorldScaleY));
+            case TransformMode.OnlyTranslation:
+                return pose;
+            case TransformMode.NoScale or TransformMode.NoScaleOrReflection:
+                return pose with { Rotation = Near(parent.WorldToLocalRotation(world.WorldRotationX - pose.ShearX + (pose.ScaleX < 0f ? 180f : 0f))) };
+            case TransformMode.NoRotationOrReflection: // see RigEvaluator
+                float s = MathF.Abs(det) / MathF.Max(1e-10f, pa * pa + pc * pc);
+                (pb, pd, parentTurn) = (-pc * s, pa * s, MathF.Atan2(pc, pa) * RadToDeg);
+                det = pa * pd - pb * pc;
+                break;
         }
 
-        // Evaluate parent world transform AFTER edit
-        var afterRig = new RigState(doc);
-        afterRig.SetToSetupPose();
-        afterPose.ApplyToState(afterRig.Bones[boneIndex]);
-        afterRig.UpdateWorldTransform(disableConstraints: true);
-        var newParent = afterRig.Bones[boneIndex];
-
-        foreach (var (ci, origLocal, wx, wy, wRot, wSx, wSy) in childWorlds)
+        // The bone's own matrix is its world matrix with the parent's taken out.
+        float a = (world.A * pd - world.C * pb) / det, c = (world.C * pa - world.A * pc) / det;
+        float b = (world.B * pd - world.D * pb) / det, d = (world.D * pa - world.B * pc) / det;
+        float scaleX = float.Hypot(a, c), scaleY = float.Hypot(b, d);
+        if (!(scaleX > 1e-6f && scaleY > 1e-6f)) return pose; // squashed flat itself, so its direction is lost
+        if (pose.ScaleX < 0f) scaleX = -scaleX;
+        if ((a * d - b * c) * scaleX < 0f) scaleY = -scaleY;
+        float turn = MathF.Atan2(c / scaleX, a / scaleX) * RadToDeg - pose.ShearX;
+        float shearY = MathF.IEEERemainder(MathF.Atan2(d / scaleY, b / scaleY) * RadToDeg - 90f - turn, 360f);
+        static float Clean(float now, float was, float rounding) => MathF.Abs(now - was) <= rounding ? was : now; // or tiny errors would add up
+        return pose with
         {
-            newParent.WorldToLocal(wx, wy, out float lx, out float ly);
-            float lRot = newParent.WorldToLocalRotation(wRot);
-            float pSx = MathF.Max(1e-4f, newParent.WorldScaleX);
-            float pSy = MathF.Max(1e-4f, newParent.WorldScaleY);
-            float lSx = origLocal.ScaleX < 0 ? -(wSx / pSx) : (wSx / pSx);
-            float lSy = origLocal.ScaleY < 0 ? -(wSy / pSy) : (wSy / pSy);
+            Rotation = Near(turn + parentTurn),
+            ScaleX = Clean(scaleX, pose.ScaleX, 1e-5f * MathF.Abs(scaleX)),
+            ScaleY = Clean(scaleY, pose.ScaleY, 1e-5f * MathF.Abs(scaleY)),
+            ShearY = Clean(shearY, pose.ShearY, 1e-3f),
+        };
+    }
 
-            var compPose = new BonePose(lx, ly, lRot, lSx, lSy, origLocal.ShearX, origLocal.ShearY);
-            list.Add((ci, origLocal, compPose));
-        }
-
-        return list;
+    /// <summary>
+    /// How far a bone's own rotation has to change to turn it by <paramref name="worldDegrees"/> on screen. An uneven or mirrored parent makes that a different angle.
+    /// </summary>
+    public static float LocalTurn(BonePose pose, TransformMode mode, float parentA, float parentB, float parentC, float parentD, float worldDegrees)
+    {
+        if (mode is TransformMode.OnlyTranslation or TransformMode.NoRotationOrReflection) return worldDegrees; // doesn't follow the parent's turning
+        var parent = new BoneState(new BoneData()) { A = parentA, B = parentB, C = parentC, D = parentD };
+        if (MathF.Abs(parentA * parentD - parentB * parentC) < 1e-10f) return worldDegrees;
+        float own = pose.Rotation + pose.ShearX;
+        return MathF.IEEERemainder(parent.WorldToLocalRotation(parent.LocalToWorldRotation(own) + worldDegrees) - own, 360f);
     }
 
     public static List<(int BoneIndex, BonePose Before, BonePose After)> ComputeMultiBoneEditWithCompensation(
@@ -780,15 +793,7 @@ public static class BoneCompensationHelper
         foreach (var (ci, pi) in childToParent)
         {
             var origLocal = BonePose.FromData(doc.Bones[ci]);
-            var cb = beforeRig.Bones[ci];
-            var newParent = afterRig.Bones[pi];
-            newParent.WorldToLocal(cb.WorldX, cb.WorldY, out float lx, out float ly);
-            float lRot = newParent.WorldToLocalRotation(cb.WorldRotationX);
-            float pSx = MathF.Max(1e-4f, newParent.WorldScaleX);
-            float pSy = MathF.Max(1e-4f, newParent.WorldScaleY);
-            float lSx = origLocal.ScaleX < 0 ? -(cb.WorldScaleX / pSx) : (cb.WorldScaleX / pSx);
-            float lSy = origLocal.ScaleY < 0 ? -(cb.WorldScaleY / pSy) : (cb.WorldScaleY / pSy);
-            result.Add((ci, origLocal, new BonePose(lx, ly, lRot, lSx, lSy, origLocal.ShearX, origLocal.ShearY)));
+            result.Add((ci, origLocal, KeepInPlace(origLocal, beforeRig.Bones[ci], afterRig.Bones[pi])));
         }
 
         return result;
