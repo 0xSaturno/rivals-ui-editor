@@ -1842,10 +1842,11 @@
                       </StackPanel>
                       <Grid ColumnDefinitions="*,6,*">
                         <kari:ScrubNumberBox Grid.Column="0" Label="Alpha" LabelAccent="{DynamicResource KariAccent}" Value="{Binding TraceAlphaThreshold}" DefaultValue="24" Step="2" FormatString="0" ToolTip.Tip="Auto-Trace ignores pixels more see-through than this (1–250)" />
-                        <kari:ScrubNumberBox Grid.Column="2" Label="Simplify" LabelAccent="{DynamicResource KariTextMuted}" Value="{Binding TraceSimplifyEpsilon}" DefaultValue="6" Step="0.5" FormatString="0.#" ToolTip.Tip="Higher gives Auto-Trace fewer vertices" />
+                        <kari:ScrubNumberBox Grid.Column="2" Label="Simplify" LabelAccent="{DynamicResource KariTextMuted}" Value="{Binding TraceSimplifyEpsilon}" DefaultValue="6" Step="0.5" FormatString="0.#" ToolTip.Tip="Higher gives Auto-Trace a looser outline with fewer vertices" />
                       </Grid>
                       <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
-                        <Button Grid.Row="0" Grid.Column="0" Command="{Binding TraceAlphaHullCommand}" Classes="gridActionBtn">
+                        <Button Grid.Row="0" Grid.Column="0" Command="{Binding TraceAlphaHullCommand}" Classes="gridActionBtn"
+                                ToolTip.Tip="Fits the outline to the art. Inner vertices, weights and deform keys stay.">
                           <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Classes="xs" Data="{StaticResource Icon.MagicWand}" Foreground="{DynamicResource KariAccent}" />
                             <TextBlock Text="Auto-Trace" />

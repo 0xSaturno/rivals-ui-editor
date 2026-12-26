@@ -598,7 +598,7 @@ public sealed partial class MainViewModel
         EvaluatePoseAtCurrentTime();
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
-        StatusText = $"Auto-Traced '{mesh.Name}' -> {hullVerts} hull vertices, {mesh.Triangles.Length / 3} triangles.";
+        StatusText = $"Auto-Traced '{mesh.Name}': {hullVerts} outline vertices around the art, {mesh.RegionUVs.Length / 2 - hullVerts} inner vertices kept.";
     }
 
     [RelayCommand]

@@ -112,17 +112,21 @@ public static partial class MeshEditor
         using var pathA = PathOf(a);
         using var pathB = PathOf(b);
         using var result = pathA.Op(pathB, op);
-        var rings = new List<List<SKPoint>> { new() };
-        if (result == null) return rings[0];
-        using var it = result.CreateRawIterator();
+        return result == null ? new() : Rings(result).MaxBy(r => Math.Abs(Area(r))) ?? new();
+    }
+
+    /// <summary>The closed lines of a path that has no curves.</summary>
+    private static List<List<SKPoint>> Rings(SKPath path)
+    {
+        var rings = new List<List<SKPoint>>();
+        using var it = path.CreateRawIterator();
         var points = new SKPoint[4];
         for (var verb = it.Next(points); verb != SKPathVerb.Done; verb = it.Next(points))
         {
             if (verb == SKPathVerb.Move) rings.Add(new() { points[0] });
             else if (verb == SKPathVerb.Line) rings[^1].Add(points[1]);
         }
-        var outer = rings.MaxBy(r => Math.Abs(Area(r)))!;
-        return outer.Where((p, i) => SKPoint.Distance(p, outer[(i + 1) % outer.Count]) >= Same).ToList(); // Skia may repeat the first point at the end
+        return rings.Select(r => r.Where((p, i) => SKPoint.Distance(p, r[(i + 1) % r.Count]) >= Same).ToList()).Where(r => r.Count >= 3).ToList(); // Skia may repeat the first point at the end
     }
 
     private static bool ShowSamePart(SKPoint[] a, SKPoint[] b) =>

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using RivalsUIEditor.Core.Atlas;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
 
@@ -71,7 +70,7 @@ public sealed class ConvertRegionToMeshCommand : IEditorCommand
 /// <summary>
 /// Mesh authoring engine (docs/04 §3.2):
 /// - Region -> Mesh promotion
-/// - Alpha contour Auto-Trace (Moore boundary tracing + Douglas-Peucker simplification)
+/// - Auto-Trace (MeshEditor.Trace.cs) and growing around new art (MeshEditor.Growth.cs)
 /// - Delaunay triangulation clipped to arbitrary concave hulls
 /// - Interior deformation grid generation, Reset to Quad, Freeze deformed pose, vertex dragging
 /// </summary>
@@ -476,84 +475,6 @@ public static partial class MeshEditor
         }
     }
 
-    /// <summary>
-    /// Automatically traces the opaque alpha contour of the mesh's atlas sprite and builds a tight hull + triangulation.
-    /// The new vertices lie on the old mesh, so the picture stays in place and keeps its weights and deform keys.
-    /// </summary>
-    public static int TraceAlphaHull(
-        RigState rig,
-        SlotState slot,
-        AtlasDocument atlas,
-        MeshAttachment mesh,
-        byte alphaThreshold = 24,
-        float simplifyEpsilonPx = 6f,
-        float paddingPx = 1f)
-    {
-        var region = atlas.FindRegion(mesh.Path);
-        if (region == null) return 0;
-
-        var sprite = AtlasUnpacker.ExtractRegion(atlas, region, restoreOriginalSize: true);
-        int w = sprite.Width;
-        int h = sprite.Height;
-        if (w < 4 || h < 4) return 0;
-
-        // Downsample large sprites to max 256px for crisp, sub-millisecond contour tracing
-        int scale = Math.Max(1, Math.Max(w, h) / 256);
-        int sw = Math.Max(2, (w + scale - 1) / scale);
-        int sh = Math.Max(2, (h + scale - 1) / scale);
-        bool[,] mask = new bool[sw, sh];
-
-        int opaqueCount = 0;
-        for (int y = 0; y < sh; y++)
-        {
-            int sy = Math.Min(h - 1, y * scale);
-            for (int x = 0; x < sw; x++)
-            {
-                int sx = Math.Min(w - 1, x * scale);
-                byte a = sprite.RgbaBytes[(sy * w + sx) * 4 + 3];
-                if (a >= alphaThreshold)
-                {
-                    mask[x, y] = true;
-                    opaqueCount++;
-                }
-            }
-        }
-        if (opaqueCount < 4) return 0;
-
-        // Collect the padded corners of all boundary pixels (opaque pixels touching at least one transparent/edge neighbor)
-        var corners = PackedCorners(region).Select((c, i) => c * (i % 2 == 0 ? w : h)).ToArray();
-        var boundaryPts = new List<(float X, float Y)>();
-        for (int y = 0; y < sh; y++)
-        {
-            for (int x = 0; x < sw; x++)
-            {
-                if (!mask[x, y]) continue;
-                bool isEdge = x == 0 || y == 0 || x == sw - 1 || y == sh - 1
-                    || !mask[x - 1, y] || !mask[x + 1, y] || !mask[x, y - 1] || !mask[x, y + 1];
-                if (!isEdge) continue;
-                for (int c = 0; c < 4; c++)
-                {
-                    float px = c % 2 == 0 ? x * scale - paddingPx : (x + 1) * scale + paddingPx, py = c < 2 ? y * scale - paddingPx : (y + 1) * scale + paddingPx;
-                    boundaryPts.Add((Math.Clamp(px, corners[0], corners[4]), Math.Clamp(py, corners[1], corners[5]))); // inside the packed picture
-                }
-            }
-        }
-        if (boundaryPts.Count < 3) return 0;
-
-        // Build clean outer polygon via Monotone Chain Convex Hull + optional concave radial sampling
-        // (Guarantees zero self-intersections for any multi-island VFX/character sprite!)
-        var hull = SimplifyOutward(ConvexHull(boundaryPts), simplifyEpsilonPx, corners);
-        if (hull.Count < 3) return 0;
-
-        var old = TakeSnapshot(mesh, rig.Document);
-        var places = hull.Select(p => Locate(old.RegionUVs, old.Triangles, Math.Clamp(p.X / w, 0f, 1f), Math.Clamp(p.Y / h, 0f, 1f))).ToArray();
-        if (places[0].Length == 0) return 0; // no triangles to go by
-        int first = old.WorldVerticesLength / 2;
-        if (Arrange(Append(rig, slot, old, places), Enumerable.Range(first, hull.Count).ToList(), hull.Count) is not { } traced) return 0;
-        RestoreSnapshot(mesh, traced, atlas);
-        return hull.Count;
-    }
-
     /// <summary>Monotone Chain Convex Hull (fast O(N log N), guaranteed non-self-intersecting).</summary>
     private static List<(float X, float Y)> ConvexHull(List<(float X, float Y)> pts)
     {
@@ -625,7 +546,7 @@ public static partial class MeshEditor
     }
 
     /// <summary>
-    /// Adds evenly spaced interior deformation vertices inside the mesh hull and re-triangulates. The picture, weights and deform keys stay as they are.
+    /// Adds evenly spaced interior deformation vertices inside the mesh hull and re-triangulates. Each further call makes them denser. The picture, weights and deform keys stay as they are.
     /// </summary>
     public static int GenerateInteriorVertices(RigState rig, SlotState slot, MeshAttachment mesh, AtlasDocument? atlas, int gridDivisions = 3)
     {
@@ -647,29 +568,30 @@ public static partial class MeshEditor
         var newUvs = new List<float>(mesh.RegionUVs);
         var old = TakeSnapshot(mesh, rig.Document);
         var places = new List<(int V, float Share)[]>();
-        int divs = Math.Clamp(gridDivisions, 2, 12);
-        float minSpacing = MathF.Min(maxU - minU, maxV - minV) / (divs * 2.2f);
-
-        for (int gy = 1; gy < divs; gy++)
+        for (int divs = Math.Clamp(gridDivisions, 2, 12); divs <= 12 && places.Count == 0; divs++) // finer while nothing fits, as on thin art
         {
-            float v = minV + (maxV - minV) * gy / divs;
-            for (int gx = 1; gx < divs; gx++)
+            float minSpacing = MathF.Min(maxU - minU, maxV - minV) / (divs * 2.2f);
+            for (int gy = 1; gy < divs; gy++)
             {
-                float u = minU + (maxU - minU) * gx / divs;
-                if (!PointInPolygon(u, v, hullUv)) continue;
-
-                // Ensure not too close to existing vertices
-                bool tooClose = false;
-                for (int i = 0; i < newUvs.Count; i += 2)
+                float v = minV + (maxV - minV) * gy / divs;
+                for (int gx = 1; gx < divs; gx++)
                 {
-                    float du = newUvs[i] - u, dv = newUvs[i + 1] - v;
-                    if (du * du + dv * dv < minSpacing * minSpacing) { tooClose = true; break; }
-                }
-                if (tooClose) continue;
+                    float u = minU + (maxU - minU) * gx / divs;
+                    if (!PointInPolygon(u, v, hullUv)) continue;
 
-                newUvs.Add(u);
-                newUvs.Add(v);
-                places.Add(Locate(old.RegionUVs, old.Triangles, u, v));
+                    // Ensure not too close to existing vertices
+                    bool tooClose = false;
+                    for (int i = 0; i < newUvs.Count; i += 2)
+                    {
+                        float du = newUvs[i] - u, dv = newUvs[i + 1] - v;
+                        if (du * du + dv * dv < minSpacing * minSpacing) { tooClose = true; break; }
+                    }
+                    if (tooClose) continue;
+
+                    newUvs.Add(u);
+                    newUvs.Add(v);
+                    places.Add(Locate(old.RegionUVs, old.Triangles, u, v));
+                }
             }
         }
 
