@@ -47,7 +47,7 @@ public partial class ExportPageView : UserControl
 {
     private MainViewModel? _vm;
     private RigDocument? _boundDoc;
-    private GamePaksSource? _paksSource;
+    private GamePaksSource? PaksSource => _vm?.ActiveSource as GamePaksSource;
 
     private readonly List<TargetAssetRow> _allTargets = new();
     private NameplateCatalogEntry? _originalEntry;
@@ -158,13 +158,11 @@ public partial class ExportPageView : UserControl
     {
         _vm = vm;
         _isActive = true;
-        var newPaksSource = vm.ActiveSource as GamePaksSource;
-        if (!ReferenceEquals(_widgetAssetsSource, newPaksSource))
+        if (!ReferenceEquals(_widgetAssetsSource, PaksSource))
         {
             _widgetLoader.Clear();
-            _widgetAssetsSource = newPaksSource;
+            _widgetAssetsSource = PaksSource;
         }
-        _paksSource = newPaksSource;
 
         var doc = vm.CurrentDocument;
         bool docChanged = !ReferenceEquals(_boundDoc, doc);
@@ -217,7 +215,7 @@ public partial class ExportPageView : UserControl
                     baseName + "_export"));
             }
 
-            SetFormatMode(_paksSource != null);
+            SetFormatMode(PaksSource != null);
             SetMonitorMode(gifBakeMode: false);
         }
 
@@ -235,7 +233,7 @@ public partial class ExportPageView : UserControl
         if (docChanged || _allTargets.Count == 0)
         {
             PopulateTargetCatalog(vm.AllCatalogEntries);
-            if (_allTargets.Count == 0 && _paksSource != null)
+            if (_allTargets.Count == 0 && PaksSource != null)
                 await LoadTargetsFromPaksAsync();
         }
         else
@@ -459,7 +457,7 @@ public partial class ExportPageView : UserControl
     private async Task EnsureWidgetAssetsLoadedAsync()
     {
         var shownFrame = _widgetLoader.ActiveFrame;
-        if (await _widgetLoader.EnsureLoadedAsync(_paksSource, _widgetFrameId, ShowWidgetFrameOptions))
+        if (await _widgetLoader.EnsureLoadedAsync(PaksSource, _widgetFrameId, ShowWidgetFrameOptions))
             ShowLoadedWidget(restartFrame: !ReferenceEquals(shownFrame, _widgetLoader.ActiveFrame));
     }
 
@@ -510,7 +508,7 @@ public partial class ExportPageView : UserControl
         _widgetFrameId = opt?.RowId ?? string.Empty;
         SaveWidgetSettingsToVm();
 
-        if (await _widgetLoader.SelectFrameAsync(_paksSource, opt?.Descriptor))
+        if (await _widgetLoader.SelectFrameAsync(PaksSource, opt?.Descriptor))
             ShowLoadedWidget(restartFrame: true);
     }
 
@@ -838,11 +836,11 @@ public partial class ExportPageView : UserControl
 
     private async Task LoadTargetsFromPaksAsync()
     {
-        if (_paksSource == null) return;
+        if (PaksSource is not { } paks) return;
         TargetStatusText.Text = "Loading Game Paks...";
         try
         {
-            var discovered = await _paksSource.DiscoverAsync();
+            var discovered = await paks.DiscoverAsync();
             if (_isActive)
                 PopulateTargetCatalog(discovered);
         }
@@ -935,7 +933,7 @@ public partial class ExportPageView : UserControl
             TargetStatusPill.Background = new SolidColorBrush(Color.Parse("#24F59E0B"));
             TargetStatusPill.BorderBrush = new SolidColorBrush(Color.Parse("#88F59E0B"));
             TargetStatusText.Foreground = new SolidColorBrush(Color.Parse("#FCD34D"));
-            TargetStatusText.Text = _paksSource == null
+            TargetStatusText.Text = PaksSource == null
                 ? "Configure Game Paks"
                 : "Required — Pick target";
         }
@@ -1244,7 +1242,7 @@ public partial class ExportPageView : UserControl
             }
             else
             {
-                if (_paksSource == null)
+                if (PaksSource is not { } paks)
                 {
                     SetStatusMessage("UAsset export requires Game Paks configured in Settings.");
                     return;
@@ -1279,7 +1277,7 @@ public partial class ExportPageView : UserControl
                 };
 
                 var progress = new Progress<string>(msg => SetStatusMessage(msg));
-                var res = await Task.Run(() => AssetExporter.ExportPatchedUAssets(exportDoc, _paksSource, outDir, opts, progress));
+                var res = await Task.Run(() => AssetExporter.ExportPatchedUAssets(exportDoc, paks, outDir, opts, progress));
 
                 if (!res.Success)
                 {

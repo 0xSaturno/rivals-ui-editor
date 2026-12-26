@@ -977,7 +977,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _thumbCts = new CancellationTokenSource();
         var ct = _discoverCts.Token;
 
-        _activeSource?.Dispose();
+        if (_activeSource is { } oldSource)
+            _ = Task.Run(oldSource.Dispose); // may wait for the old folder to finish loading
         _activeSource = null;
         _rigLru.Clear();
 
@@ -1016,10 +1017,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
             }
 
+            ct.ThrowIfCancellationRequested(); // another folder was picked meanwhile
             _activeSource = new GamePaksSource(Settings.GamePaksPath, Settings.UsmapPath, EditorSettings.DefaultAesKey);
 
             SourceSummaryText = _activeSource.SourceLabel;
             var entries = await _activeSource.DiscoverAsync(progress, ct);
+            ct.ThrowIfCancellationRequested();
 
             QualityIconBlue = _thumbnailService.TryGetCachedQualityIcon(ItemQuality.Blue);
             QualityIconPurple = _thumbnailService.TryGetCachedQualityIcon(ItemQuality.Purple);
@@ -2250,7 +2253,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _discoverCts?.Cancel();
         _thumbCts?.Cancel();
-        _activeSource?.Dispose();
+        if (_activeSource is { } source)
+            _ = Task.Run(source.Dispose); // closing the app must not wait for a folder that is still loading
         _thumbnailService.Dispose();
         _layerThumbnailService.Dispose();
     }

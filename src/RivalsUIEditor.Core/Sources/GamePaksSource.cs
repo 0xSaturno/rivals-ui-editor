@@ -29,6 +29,7 @@ public sealed class GamePaksSource : INameplateAssetSource
     private Usmap? _cachedUsmap;
     private GameCatalogMetadata? _catalogMetadata;
     private readonly object _mountLock = new();
+    private bool _disposed;
     private readonly object _zenReadLock = new();
     private readonly Dictionary<string, ulong> _pkgPathToId = new(StringComparer.OrdinalIgnoreCase);
 
@@ -757,7 +758,7 @@ public sealed class GamePaksSource : INameplateAssetSource
     {
         lock (_mountLock)
         {
-            if (_context != null)
+            if (_context != null || _disposed)
                 return;
 
             if (!Directory.Exists(_paksDirectory))
@@ -1383,9 +1384,14 @@ public sealed class GamePaksSource : INameplateAssetSource
         }
     }
 
+    /// <summary>Closes the game files for good. Waits for a mount in progress, which would otherwise leave them open.</summary>
     public void Dispose()
     {
-        _context?.Dispose();
-        _context = null;
+        lock (_mountLock)
+        {
+            _disposed = true;
+            _context?.Dispose();
+            _context = null;
+        }
     }
 }

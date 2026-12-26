@@ -200,6 +200,8 @@ public sealed class EditorSettings
             @"Program Files\Epic Games\MarvelRivals",
             @"Epic Games\MarvelRivals",
             @"Games\Epic Games\MarvelRivals",
+            // shortcut: only Loading Bay's default folder, read its config if users pick custom ones
+            @"Loading Bay Games\Marvel Rivals",
             @"Games\MarvelRivals",
             @"MarvelRivals"
         };

@@ -21,6 +21,7 @@ public class IoStoreReader : IDisposable
     private FileStream? _casStream;
     private SafeFileHandle? _casHandle; // set once CAS is opened; enables thread-safe RandomAccess reads
     private readonly object _casOpenLock = new();
+    private bool _disposed;
     private readonly byte[]? _aesKey;
 
     public string ContainerName => _containerName;
@@ -446,9 +447,11 @@ public class IoStoreReader : IDisposable
         if (_casHandle != null) return; // fast path (handle set atomically after stream)
         lock (_casOpenLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this); // a late read must not open the file again
             if (_casStream == null)
             {
-                _casStream = new FileStream(_ucasPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, useAsync: false);
+                // Stays open for as long as the reader lives, so let the game's updater replace the file
+                _casStream = new FileStream(_ucasPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, useAsync: false);
                 _casHandle = _casStream.SafeFileHandle; // volatile-like: assigned last so fast path is safe
             }
         }
@@ -519,9 +522,13 @@ public class IoStoreReader : IDisposable
 
     public void Dispose()
     {
-        _casStream?.Dispose();
-        _casStream = null;
-        _casHandle = null;
+        lock (_casOpenLock)
+        {
+            _disposed = true;
+            _casStream?.Dispose();
+            _casStream = null;
+            _casHandle = null;
+        }
     }
 }
 
