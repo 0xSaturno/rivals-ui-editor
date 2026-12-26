@@ -74,6 +74,20 @@ public sealed class AtlasDocument
     public Dictionary<string, AtlasRegion> RegionsByName { get; } = new(StringComparer.Ordinal);
     public string RawAtlasText { get; set; } = string.Empty;
 
+    /// <summary>This atlas with another picture on one page. Shares everything else.</summary>
+    public AtlasDocument WithPicture(AtlasPage page, byte[] rgba, int width, int height)
+    {
+        var copy = new AtlasDocument();
+        copy.Pages.AddRange(Pages.Select(p => p != page ? p : new AtlasPage
+        {
+            PageIndex = p.PageIndex, Name = p.Name, DeclaredWidth = p.DeclaredWidth, DeclaredHeight = p.DeclaredHeight, Pma = p.Pma,
+            RgbaBytes = rgba, PhysicalWidth = width, PhysicalHeight = height
+        }));
+        copy.Regions.AddRange(Regions);
+        foreach (var (name, region) in RegionsByName) copy.RegionsByName[name] = region;
+        return copy;
+    }
+
     public AtlasRegion? FindRegion(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;

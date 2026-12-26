@@ -343,7 +343,10 @@ public sealed partial class MainViewModel
     public void SetTool(string toolName)
     {
         if (Enum.TryParse<ViewportTool>(toolName, ignoreCase: true, out var tool))
+        {
+            if (ActiveTool == tool) NotifyMeshAndWeightToolFlags(); // picked again, maybe after leaving Rig mode
             ActiveTool = tool;
+        }
     }
 
     [RelayCommand]

@@ -415,6 +415,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public event Action<RigState?, bool>? RigStateChanged;
     public event Action? ViewportRedrawRequested;
+    /// <summary>A hint to show, and what its button does.</summary>
+    public event Action<string, Action>? ArtHidden;
     public event Action<RenderOptions, ViewportBackgroundMode>? RenderOptionsChanged;
 
     // Navigation & Source State
@@ -1921,7 +1923,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = $"Loading replacement atlas texture '{fileName}'...";
         try
         {
-            var decoded = await Task.Run(() => AtlasTextureLoader.LoadFromFile(imagePath));
+            var atlas = CurrentDocument.Atlas;
+            var compare = PrepareCompare(CurrentDocument);
+            var (decoded, changes) = await Task.Run(() =>
+            {
+                var image = AtlasTextureLoader.LoadFromFile(imagePath);
+                return (image, compare(atlas, atlas.WithPicture(page, image.RgbaBytes, image.Width, image.Height), atlas.Regions.Select(r => r.Name)));
+            });
             if (!CanApplyImport(CurrentDocument?.Atlas?.Pages.Contains(page) == true)) return false;
 
             var cmd = new ReplaceAtlasPageTextureCommand(
@@ -1966,6 +1974,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ShowToast("ATLAS REPLACED", $"{fileName} ({decoded.Width}×{decoded.Height})", ToastKind.Success, 2200);
             }
 
+            HintAtHiddenArt(changes.Added);
             return true;
         }
         catch (Exception ex)
@@ -2057,7 +2066,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = $"Swapping sprite '{targetRegionName}' and repacking atlas...";
         try
         {
-            var newAtlas = await Task.Run(() =>
+            var compare = PrepareCompare(CurrentDocument);
+            var (newAtlas, changes) = await Task.Run(() =>
             {
                 var sprites = AtlasUnpacker.UnpackAllToMemory(oldAtlas, restoreOriginalSize: true);
                 var replacement = AtlasUnpacker.LoadSpriteFromImageFile(
@@ -2075,13 +2085,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
                 if (!replaced) sprites.Add(replacement);
 
-                var opts = BuildDefaultPackOptions(oldAtlas);
-                return MaxRectsAtlasPacker.Pack(sprites, opts);
+                var packed = MaxRectsAtlasPacker.Pack(sprites, BuildDefaultPackOptions(oldAtlas));
+                return (packed, compare(oldAtlas, packed, new[] { targetRegionName }));
             });
 
             if (!CanApplyImport(UndoStack.Revision == revision)) return false;
-            ApplyRepackedAtlas(newAtlas, $"Replace Sprite '{targetRegionName}'");
+            ApplyRepackedAtlas(newAtlas, $"Replace Sprite '{targetRegionName}'", changes.Grown);
             StatusText = $"Replaced '{targetRegionName}' & repacked atlas ({newAtlas.Pages[0].DeclaredWidth}×{newAtlas.Pages[0].DeclaredHeight}, {newAtlas.Regions.Count} regions).";
+            HintAtResizedArt(oldAtlas, changes.Grown);
+            HintAtHiddenArt(changes.Added);
             return true;
         }
         catch (Exception ex)
@@ -2103,11 +2115,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = $"Repacking sprites from {spritesDirectory} via MaxRects...";
         try
         {
-            var opts = BuildDefaultPackOptions(CurrentDocument.Atlas);
-            var newAtlas = await Task.Run(() => MaxRectsAtlasPacker.PackFromDirectory(spritesDirectory, opts));
+            var oldAtlas = CurrentDocument.Atlas;
+            var opts = BuildDefaultPackOptions(oldAtlas);
+            var compare = PrepareCompare(CurrentDocument);
+            var (newAtlas, changes) = await Task.Run(() =>
+            {
+                var packed = MaxRectsAtlasPacker.PackFromDirectory(spritesDirectory, opts);
+                return (packed, compare(oldAtlas, packed, packed.Regions.Select(r => r.Name)));
+            });
             if (!CanApplyImport(UndoStack.Revision == revision)) return false;
-            ApplyRepackedAtlas(newAtlas, "Repack Atlas From Folder");
+            ApplyRepackedAtlas(newAtlas, "Repack Atlas From Folder", changes.Grown);
             StatusText = $"Repacked {newAtlas.Regions.Count} regions into {newAtlas.Pages.Count} page(s) ({newAtlas.Pages[0].DeclaredWidth}×{newAtlas.Pages[0].DeclaredHeight}).";
+            HintAtResizedArt(oldAtlas, changes.Grown);
+            HintAtHiddenArt(changes.Added);
             return true;
         }
         catch (Exception ex)
@@ -2119,6 +2139,70 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Reads what it needs from the rig now. The function it returns works on atlases only, so it can run in the background: it finds sprites that
+    /// got room around the old picture, and the art that was added to sprites with a mesh.
+    /// </summary>
+    private static Func<AtlasDocument?, AtlasDocument, IEnumerable<string>, (List<CanvasGrowth> Grown, List<SpriteArt> Added)> PrepareCompare(RigDocument doc)
+    {
+        var cannotGrow = GrowCanvasCommand.CannotGrow(doc);
+        var withMesh = doc.Skins.SelectMany(s => s.Attachments.Values).SelectMany(byName => byName.Values).OfType<MeshAttachment>().Select(m => m.Path).ToHashSet();
+        return (before, now, sprites) =>
+        {
+            var both = sprites.Where(s => before?.FindRegion(s) != null).ToList();
+            var grown = both.Where(s => !cannotGrow.Contains(s)).Select(s => CanvasGrowth.Find(before, now, s)).OfType<CanvasGrowth>().ToList();
+            return (grown, both.Where(withMesh.Contains).Select(s => SpriteArt.Compare(before, now, s, grown.Find(g => g.Sprite == s))).OfType<SpriteArt>().ToList());
+        };
+    }
+
+    /// <summary>Layers grow when room was added around the old picture. Any other sprite with new proportions gets stretched to fit the layer.</summary>
+    private void HintAtResizedArt(AtlasDocument? before, List<CanvasGrowth> grown)
+    {
+        if (grown.Count > 0)
+        {
+            string note = $"'{grown[0].Sprite}' grew from {grown[0].OldWidth}×{grown[0].OldHeight} to {grown[0].NewWidth}×{grown[0].NewHeight}{(grown.Count > 1 ? $" ({grown.Count - 1} more too)" : "")}. The old picture stays in place.";
+            StatusText += " " + note;
+            ShowToast("LAYER RESIZED", note, ToastKind.Success, 4000);
+        }
+        var stretched = CurrentDocument!.Atlas!.Regions.Select(now => (Now: now, Was: before?.FindRegion(now.Name))).Where(p =>
+        {
+            if (p.Was == null || grown.Any(g => g.Sprite == p.Now.Name)) return false;
+            float w = p.Now.OriginalWidth, h = p.Now.OriginalHeight, fitW = h * p.Was.OriginalWidth / p.Was.OriginalHeight, fitH = w * p.Was.OriginalHeight / p.Was.OriginalWidth;
+            return Math.Abs(w / fitW - 1f) > 0.02f && Math.Abs(w - fitW) > 1f && Math.Abs(h - fitH) > 1f; // resizing rounds to whole pixels
+        }).ToList();
+        if (stretched.Count == 0) return;
+        var (now, was) = stretched[0];
+        string hint = $"'{now.Name}' was {was!.OriginalWidth}×{was.OriginalHeight} and is now {now.OriginalWidth}×{now.OriginalHeight}, so it looks stretched{(stretched.Count > 1 ? $" ({stretched.Count - 1} more too)" : "")}. Use the same proportions, or Ctrl+Z to undo.";
+        StatusText += " " + hint;
+        ShowToast("PROPORTIONS CHANGED", hint, ToastKind.Warning, 6000);
+    }
+
+    /// <summary>A swapped sprite keeps its old mesh, so art added outside of it doesn't show. Says so, or the swap looks broken.</summary>
+    private void HintAtHiddenArt(List<SpriteArt> added)
+    {
+        var doc = CurrentDocument!;
+        var cut = added.Where(a => IsCutOff(doc, a)).ToList();
+        if (cut.Count == 0) return;
+        string hint = $"Art in '{cut[0].Sprite}'{(cut.Count > 1 ? $" and {cut.Count - 1} more" : "")} is outside the mesh and doesn't show.";
+        StatusText += $" {hint} Click Show All Art, or use Auto-Trace or Edit Vertices in the Mesh tab.";
+        ArtHidden?.Invoke($"{hint} Show All Art grows the mesh around it.", () => ShowAllArt(doc, cut));
+    }
+
+    private static bool IsCutOff(RigDocument doc, SpriteArt art) => MeshEditor.HiddenArt(doc, art).Count > art.VisibleCells * 0.005f; // a few faint edge pixels are no loss
+
+    private void ShowAllArt(RigDocument doc, List<SpriteArt> added)
+    {
+        // The rig may have been switched, or the swap undone, since the hint came up
+        if (CurrentRigState == null || CurrentDocument != doc || added.Any(a => doc.Atlas?.FindRegion(a.Sprite) != a.Region)) { StatusText = "The swapped sprite is no longer there, so nothing was changed."; return; }
+        var grown = added.SelectMany(a => MeshEditor.GrowAround(CurrentRigState, a)).ToList();
+        if (grown.Count > 0) UndoStack.Execute(new CompositeCommand("Show All Art", grown.Select(g => new EditMeshCommand("Show All Art", g.Mesh, doc.Atlas, g.Before, g.After))));
+        EvaluatePoseAtCurrentTime();
+        SyncMeshAndWeightsInspector();
+        ViewportRedrawRequested?.Invoke();
+        StatusText = added.Any(a => IsCutOff(doc, a)) ? "Some art is still cut off. Use Auto-Trace or Edit Vertices in the Mesh tab to include it."
+            : grown.Count > 0 ? $"Grew {grown.Count} mesh{(grown.Count == 1 ? "" : "es")}, all new art shows now. Ctrl+Z to undo." : "All new art shows already.";
     }
 
     private AtlasPackOptions BuildDefaultPackOptions(AtlasDocument? oldAtlas) =>
@@ -2136,10 +2220,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return false;
     }
 
-    private void ApplyRepackedAtlas(AtlasDocument newAtlas, string description)
+    private void ApplyRepackedAtlas(AtlasDocument newAtlas, string description, List<CanvasGrowth> grown)
     {
         if (CurrentDocument == null) return;
-        UndoStack.Execute(new ReplaceAtlasCommand(CurrentDocument, newAtlas, description));
+        var replace = new ReplaceAtlasCommand(CurrentDocument, newAtlas, description);
+        UndoStack.Execute(grown.Count == 0 ? replace : new CompositeCommand(description, new IEditorCommand[] { new GrowCanvasCommand(CurrentDocument, grown), replace }));
+        SyncMeshAndWeightsInspector(); // shows the size of an image layer
 
         // Refresh Atlas UI bindings and force renderer GPU texture reload
         AtlasPages.Clear();

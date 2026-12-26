@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Notifications;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -72,6 +73,7 @@ public partial class MainWindow : KariWindow
         ViewportControl.ChainPoseUpdated += (effIdx, poses) => _vm?.HandleViewportChainPoseUpdated(effIdx, poses);
         ViewportControl.ChainPoseCommitted += (effIdx, start, final) => _vm?.HandleViewportChainPoseCommitted(effIdx, start, final);
         ViewportControl.MeshEditCommitted += (mesh, before, after, desc) => _vm?.HandleMeshEditCommitted(mesh, before, after, desc);
+        ViewportControl.MeshEditRefused += why => { if (_vm != null) _vm.StatusText = why; };
         ViewportControl.WeightVertexPicked += vertex => _vm?.HandleWeightVertexPicked(vertex);
         ViewportControl.WeightVertexDragged += percent => _vm?.HandleWeightVertexDragged(percent);
         ViewportControl.WeightVertexDragEnded += () => _vm?.CommitVertexWeight();
@@ -252,6 +254,8 @@ public partial class MainWindow : KariWindow
                 else
                     Dispatcher.UIThread.Post(() => TimelineControl.SetCurrentTime(t));
             };
+            vm.ArtHidden += (hint, showAll) =>
+                Notifications.Show(new KariNotification("Part of the new art is cut off", hint, "Show All Art", showAll, NotificationType.Warning, TimeSpan.FromSeconds(30)));
             vm.SelectedMotionLayerSyncRequested += layer =>
             {
                 Dispatcher.UIThread.Post(() => TimelineControl.SetSelectedMotionLayer(layer));
@@ -1973,7 +1977,7 @@ public partial class MainWindow : KariWindow
                     e.Handled = true;
                     return;
                 case Key.M:
-                    _vm.ActiveTool = ViewportTool.EditMesh;
+                    _vm.SetTool(nameof(ViewportTool.EditMesh));
                     e.Handled = true;
                     return;
                 case Key.G:
@@ -1981,7 +1985,7 @@ public partial class MainWindow : KariWindow
                     e.Handled = true;
                     return;
                 case Key.N:
-                    _vm.ActiveTool = ViewportTool.CreateBone;
+                    _vm.SetTool(nameof(ViewportTool.CreateBone));
                     e.Handled = true;
                     return;
                 case Key.H when _vm.FindSlotRow(ViewportControl.HoveredSlotIndex) is { } row:

@@ -188,7 +188,7 @@ public static class WeightEditor
     }
 
     /// <summary>The same rig and layer at rest. Weights are always bound here: binding on an animated frame would bake that frame into the mesh.</summary>
-    private static (RigState Rig, SlotState Slot) AtRest(RigState rig, SlotState slot)
+    internal static (RigState Rig, SlotState Slot) AtRest(RigState rig, SlotState slot)
     {
         var rest = new RigState(rig.Document);
         if (rig.ActiveSkin != rest.ActiveSkin) rest.SetSkin(rig.ActiveSkin);

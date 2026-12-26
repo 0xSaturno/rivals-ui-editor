@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using RivalsUIEditor.Core.Atlas;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
@@ -15,7 +16,8 @@ public sealed record MeshSnapshot(
     ushort[] Triangles,
     int HullLength,
     ushort[]? Edges,
-    (DeformTimeline Track, float[][] Frames)[] DeformKeys);
+    (DeformTimeline Track, float[][] Frames)[] DeformKeys,
+    MeshAttachment[] Linked);
 
 /// <summary>
 /// Undoable command for any MeshAttachment geometry, UV, triangulation, or weight mutation.
@@ -73,7 +75,7 @@ public sealed class ConvertRegionToMeshCommand : IEditorCommand
 /// - Delaunay triangulation clipped to arbitrary concave hulls
 /// - Interior deformation grid generation, Reset to Quad, Freeze deformed pose, vertex dragging
 /// </summary>
-public static class MeshEditor
+public static partial class MeshEditor
 {
     public static MeshSnapshot TakeSnapshot(MeshAttachment mesh, RigDocument doc) => new(
         mesh.VertexData.WorldVerticesLength,
@@ -85,19 +87,24 @@ public static class MeshEditor
         mesh.Edges != null ? (ushort[])mesh.Edges.Clone() : null,
         doc.Animations.SelectMany(a => a.Timelines).OfType<DeformTimeline>()
             .Where(t => t.Attachment?.VertexData == mesh.VertexData)
-            .Select(t => (t, t.FrameVertices.ToArray())).ToArray());
+            .Select(t => (t, t.FrameVertices.ToArray())).ToArray(),
+        doc.Skins.SelectMany(s => s.Attachments.Values).SelectMany(a => a.Values).OfType<MeshAttachment>()
+            .Where(m => m != mesh && m.VertexData == mesh.VertexData).ToArray());
 
     public static void RestoreSnapshot(MeshAttachment mesh, MeshSnapshot snap, AtlasDocument? atlas)
     {
         mesh.VertexData.WorldVerticesLength = snap.WorldVerticesLength;
         mesh.VertexData.Bones = snap.Bones != null ? (int[])snap.Bones.Clone() : null;
         mesh.VertexData.Vertices = (float[])snap.Vertices.Clone();
-        mesh.RegionUVs = (float[])snap.RegionUVs.Clone();
-        mesh.Triangles = (ushort[])snap.Triangles.Clone();
-        mesh.HullLength = snap.HullLength;
-        mesh.Edges = snap.Edges != null ? (ushort[])snap.Edges.Clone() : null;
         foreach (var (track, frames) in snap.DeformKeys) track.FrameVertices = frames.ToArray();
-        RebindMeshRegion(mesh, atlas);
+        foreach (var m in snap.Linked.Prepend(mesh)) // linked meshes share the vertices, so the rest has to match too
+        {
+            m.RegionUVs = (float[])snap.RegionUVs.Clone();
+            m.Triangles = (ushort[])snap.Triangles.Clone();
+            m.HullLength = snap.HullLength;
+            m.Edges = snap.Edges != null ? (ushort[])snap.Edges.Clone() : null;
+            RebindMeshRegion(m, atlas);
+        }
     }
 
     public static void RebindMeshRegion(MeshAttachment mesh, AtlasDocument? atlas)
@@ -110,7 +117,7 @@ public static class MeshEditor
     }
 
     /// <summary>
-    /// Converts a Quad RegionAttachment to an identical 4-vertex unweighted MeshAttachment.
+    /// Converts a Quad RegionAttachment to an identical 4-vertex unweighted MeshAttachment, without the empty margins the atlas has no pixels for.
     /// </summary>
     public static MeshAttachment CreateMeshFromRegion(RegionAttachment regionAtt, AtlasDocument? atlas, int newVertexId)
     {
@@ -120,17 +127,12 @@ public static class MeshEditor
         float rad = regionAtt.Rotation * (MathF.PI / 180f);
         float cos = MathF.Cos(rad), sin = MathF.Sin(rad);
 
-        void LocalCorner(float lx, float ly, out float ox, out float oy)
+        var uvs = PackedCorners(atlas?.FindRegion(regionAtt.Path));
+        var corners = uvs.Chunk(2).SelectMany(uv =>
         {
-            ox = lx * cos - ly * sin + regionAtt.X;
-            oy = lx * sin + ly * cos + regionAtt.Y;
-        }
-
-        // Order: TL(0), TR(1), BR(2), BL(3) clockwise in UV space
-        LocalCorner(-halfW, halfH, out float tlx, out float tly);
-        LocalCorner(halfW, halfH, out float trx, out float try_);
-        LocalCorner(halfW, -halfH, out float brx, out float bry);
-        LocalCorner(-halfW, -halfH, out float blx, out float bly);
+            float lx = (uv[0] * 2f - 1f) * halfW, ly = (1f - uv[1] * 2f) * halfH;
+            return new[] { lx * cos - ly * sin + regionAtt.X, lx * sin + ly * cos + regionAtt.Y };
+        }).ToArray();
 
         var mesh = new MeshAttachment
         {
@@ -141,25 +143,34 @@ public static class MeshEditor
             Width = regionAtt.Width,
             Height = regionAtt.Height,
             HullLength = 4,
-            RegionUVs = new[]
-            {
-                0f, 0f, // TL
-                1f, 0f, // TR
-                1f, 1f, // BR
-                0f, 1f  // BL
-            },
+            RegionUVs = uvs,
             Triangles = new ushort[] { 0, 1, 2, 0, 2, 3 },
             Edges = new ushort[] { 0, 2, 2, 4, 4, 6, 6, 0 },
             VertexData = new VertexData
             {
                 WorldVerticesLength = 8,
                 Bones = null,
-                Vertices = new[] { tlx, tly, trx, try_, brx, bry, blx, bly }
+                Vertices = corners
             }
         };
 
         RebindMeshRegion(mesh, atlas);
         return mesh;
+    }
+
+    /// <summary>
+    /// Corners (top left, top right, bottom right, bottom left) of the part of a picture that is in the atlas, in 0..1 of the whole picture.
+    /// Around it the atlas has other sprites, and a mesh that reaches there shows them.
+    /// </summary>
+    private static float[] PackedCorners(AtlasRegion? region)
+    {
+        var (left, top, right, bottom) = (0f, 0f, 1f, 1f);
+        if (region is { OriginalWidth: > 0, OriginalHeight: > 0 } r && (r.Width > 1 || r.Height > 1)) // a blank picture is packed as one pixel
+        {
+            (left, right) = (Math.Clamp(r.OffsetX / (float)r.OriginalWidth, 0f, 1f), Math.Clamp((r.OffsetX + r.Width) / (float)r.OriginalWidth, 0f, 1f));
+            (top, bottom) = (Math.Clamp(1f - (r.OffsetY + r.Height) / (float)r.OriginalHeight, 0f, 1f), Math.Clamp(1f - r.OffsetY / (float)r.OriginalHeight, 0f, 1f));
+        }
+        return new[] { left, top, right, top, right, bottom, left, bottom };
     }
 
     public static float[] ComputeWorldVertices(RigState rig, SlotState slot, MeshAttachment mesh)
@@ -210,37 +221,273 @@ public static class MeshEditor
         }
     }
 
+    // Vertex tools: each takes the mesh as a snapshot and returns the edited one, or null when the edit would break the mesh.
+
     /// <summary>
-    /// Resets a mesh to a clean 4-vertex quad covering [0..1, 0..1] UVs while preserving its Width/Height bounds.
+    /// Adds a vertex under a world point without changing the picture. Within <paramref name="reach"/> of the outline it becomes part of the outline.
+    /// Null when the point is off the mesh.
     /// </summary>
-    public static void ResetToQuad(MeshAttachment mesh, AtlasDocument? atlas)
+    public static MeshSnapshot? AddVertex(RigState rig, SlotState slot, MeshSnapshot mesh, float worldX, float worldY, float reach, out int index)
+    {
+        var world = WorldOf(rig, slot, mesh);
+        int count = world.Length / 2, hull = mesh.HullLength;
+        var order = Enumerable.Range(0, count).ToList();
+        (int V, float Share)[]? mix = null;
+        index = count;
+        for (int i = 0; i < hull; i++)
+        {
+            int j = (i + 1) % hull;
+            float dx = world[j * 2] - world[i * 2], dy = world[j * 2 + 1] - world[i * 2 + 1];
+            float t = Math.Clamp(((worldX - world[i * 2]) * dx + (worldY - world[i * 2 + 1]) * dy) / MathF.Max(dx * dx + dy * dy, 1e-9f), 0f, 1f);
+            float distance = float.Hypot(world[i * 2] + dx * t - worldX, world[i * 2 + 1] + dy * t - worldY);
+            if (distance > reach) continue;
+            (reach, index, mix) = (distance, i + 1, new[] { (i, 1f - t), (j, t) });
+        }
+        bool onOutline = mix != null;
+        mix ??= Locate(world, mesh.Triangles, worldX, worldY);
+        if (mix.Length == 0 || mix.Min(m => m.Share) < -1e-4f) return null;
+        order.Insert(index, count);
+        return Arrange(Append(rig, slot, mesh, mix), order, onOutline ? hull + 1 : hull);
+    }
+
+    /// <summary>
+    /// Moves a vertex across the picture while the picture stays where it is, so the mesh can be fitted to the art.
+    /// Null when the outline would cross itself or lose an inner vertex.
+    /// </summary>
+    public static MeshSnapshot? SlideVertex(RigState rig, SlotState slot, MeshSnapshot mesh, int vertex, float worldX, float worldY)
+    {
+        var at = Locate(WorldOf(rig, slot, mesh), mesh.Triangles, worldX, worldY);
+        if (at.Length == 0) return null;
+        // Not past the picture's own borders: there is nothing to show there.
+        var area = PackedCorners((slot.Attachment as MeshAttachment)?.Region);
+        float u = Math.Clamp(at.Sum(m => m.Share * mesh.RegionUVs[m.V * 2]), area[0], area[4]);
+        float v = Math.Clamp(at.Sum(m => m.Share * mesh.RegionUVs[m.V * 2 + 1]), area[1], area[5]);
+        var mix = Locate(mesh.RegionUVs, at.Select(m => (ushort)m.V).ToArray(), u, v); // the same triangle, or the vertex would jump away from the mouse on a bent mesh
+        if (mix.Length == 0) return null;
+        var order = Enumerable.Range(0, mesh.RegionUVs.Length / 2).ToList();
+        order[vertex] = order.Count;
+        return Arrange(Append(rig, slot, mesh, mix), order, mesh.HullLength);
+    }
+
+    /// <summary>
+    /// Deletes a vertex. Cutting off an outline corner puts the inner vertices it uncovers on the outline.
+    /// Null when fewer than 3 outline vertices would be left or the outline would cross itself.
+    /// </summary>
+    public static MeshSnapshot? DeleteVertex(MeshSnapshot mesh, int vertex)
+    {
+        int count = mesh.RegionUVs.Length / 2, hull = mesh.HullLength;
+        var outline = Enumerable.Range(0, Math.Min(hull, count)).ToList();
+        if (vertex < hull)
+        {
+            int prev = (vertex + hull - 1) % hull, next = (vertex + 1) % hull;
+            double turn = Side(mesh.RegionUVs, prev, next, vertex) < 0 ? -1 : 1;
+            bool Beyond(int a, int b, int p) => Side(mesh.RegionUVs, a, b, p) * turn >= -Flat;
+            var uncovered = Enumerable.Range(hull, count - hull).Where(p => Beyond(prev, next, p) && Beyond(next, vertex, p) && Beyond(vertex, prev, p)).ToList();
+            float Distance(int a, int b) => float.Hypot(mesh.RegionUVs[a * 2] - mesh.RegionUVs[b * 2], mesh.RegionUVs[a * 2 + 1] - mesh.RegionUVs[b * 2 + 1]);
+
+            // Walk from one neighbor to the other around the outside of the uncovered vertices.
+            var path = new List<int>();
+            for (int at = prev; uncovered.Count > 0; path.Add(at))
+            {
+                int best = next;
+                foreach (int p in uncovered)
+                {
+                    double side = Side(mesh.RegionUVs, at, best, p) * turn;
+                    if (side > Flat || (side >= -Flat && Distance(at, p) < Distance(at, best))) best = p;
+                }
+                if (best == next) break;
+                uncovered.Remove(best);
+                at = best;
+            }
+            outline.RemoveAt(vertex);
+            outline.InsertRange(vertex, path);
+        }
+        var order = outline.Concat(Enumerable.Range(hull, count - hull).Where(p => p != vertex && !outline.Contains(p))).ToList();
+        return Arrange(mesh, order, outline.Count);
+    }
+
+    private static float[] WorldOf(RigState rig, SlotState slot, MeshSnapshot m) => ComputeWorldVertices(rig, slot,
+        new MeshAttachment { VertexData = new VertexData { WorldVerticesLength = m.WorldVerticesLength, Bones = m.Bones, Vertices = m.Vertices } });
+
+    /// <summary>
+    /// Shares of the three corners that make up a point, from the triangle that holds it. Outside the mesh the best placed triangle
+    /// is extended and some shares are negative.
+    /// </summary>
+    private static (int V, float Share)[] Locate(float[] points, ushort[] triangles, float x, float y)
+    {
+        var best = Array.Empty<(int, float)>();
+        double bestInside = double.NegativeInfinity;
+        for (int i = 0; i + 2 < triangles.Length; i += 3)
+        {
+            int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+            double ax = points[a * 2] - (double)x, ay = points[a * 2 + 1] - (double)y;
+            double bx = points[b * 2] - (double)x, by = points[b * 2 + 1] - (double)y;
+            double cx = points[c * 2] - (double)x, cy = points[c * 2 + 1] - (double)y;
+            double area = Side(points, a, b, c);
+            if (Math.Abs(area) < 1e-9) continue;
+            double sa = (bx * cy - by * cx) / area, sb = (cx * ay - cy * ax) / area, sc = 1 - sa - sb;
+            double inside = Math.Min(sa, Math.Min(sb, sc));
+            if (inside <= bestInside) continue;
+            bestInside = inside;
+            best = new[] { (a, (float)sa), (b, (float)sb), (c, (float)sc) };
+        }
+        return best;
+    }
+
+    /// <summary>Where each vertex's bone pairs start, plus the end. An unweighted mesh has one pair per vertex.</summary>
+    private static int[] PairStarts(MeshSnapshot m)
+    {
+        var starts = new int[m.WorldVerticesLength / 2 + 1];
+        for (int v = 0; v + 1 < starts.Length; v++) starts[v + 1] = starts[v] + (m.Bones?[starts[v] + v] ?? 1);
+        return starts;
+    }
+
+    /// <summary>Applies an edit to every deform frame, except frames that already don't fit this mesh.</summary>
+    private static (DeformTimeline, float[][])[] EditFrames(MeshSnapshot m, int pairs, Func<float[], float[]> edit) =>
+        m.DeformKeys.Select(k => (k.Track, k.Frames.Select(f => f.Length == pairs * 2 ? edit(f) : f).ToArray())).ToArray();
+
+    /// <summary>Adds vertices at the end, each mixed from existing ones: position at rest, UV, weights and deform keys. The triangles don't use them yet.</summary>
+    private static MeshSnapshot Append(RigState rig, SlotState slot, MeshSnapshot m, params (int V, float Share)[][] mixes)
+    {
+        float[] Mixed(float[] points) => points.Concat(mixes.SelectMany(mix => new[]
+        {
+            mix.Sum(s => s.Share * points[s.V * 2]), mix.Sum(s => s.Share * points[s.V * 2 + 1])
+        })).ToArray();
+        var starts = PairStarts(m);
+        var grown = m with { WorldVerticesLength = m.WorldVerticesLength + mixes.Length * 2, RegionUVs = Mixed(m.RegionUVs) };
+        if (m.Bones == null) return grown with { Vertices = Mixed(m.Vertices), DeformKeys = EditFrames(m, starts[^1], Mixed) };
+
+        var (rest, restSlot) = WeightEditor.AtRest(rig, slot);
+        var at = Mixed(WorldOf(rest, restSlot, m))[m.WorldVerticesLength..];
+        var added = mixes.Select(mix =>
+            (from s in mix
+             where s.Share > 0f
+             from pair in Enumerable.Range(starts[s.V], starts[s.V + 1] - starts[s.V])
+             let weight = s.Share * m.Vertices[pair * 3 + 2]
+             where weight > 1e-4f
+             group (Pair: pair, Weight: weight) by m.Bones[pair + s.V + 1] into bone
+             orderby bone.Key
+             select (Index: bone.Key, Weight: bone.Sum(p => p.Weight), Pairs: bone.ToArray())).ToArray()).ToArray();
+        return grown with
+        {
+            Bones = m.Bones.Concat(added.SelectMany(bones => bones.Select(b => b.Index).Prepend(bones.Length))).ToArray(),
+            Vertices = m.Vertices.Concat(added.SelectMany((bones, i) => bones.SelectMany(b =>
+            {
+                rest.Bones[b.Index].WorldToLocal(at[i * 2], at[i * 2 + 1], out float x, out float y);
+                return new[] { x, y, b.Weight / bones.Sum(o => o.Weight) };
+            }))).ToArray(),
+            DeformKeys = EditFrames(m, starts[^1], f => f.Concat(added.SelectMany(bones => bones).SelectMany(b => new[]
+            {
+                b.Pairs.Sum(p => p.Weight * f[p.Pair * 2]) / b.Weight,
+                b.Pairs.Sum(p => p.Weight * f[p.Pair * 2 + 1]) / b.Weight
+            })).ToArray())
+        };
+    }
+
+    /// <summary>Keeps the listed vertices in this order, the outline first, and builds new triangles. Null when the outline is broken.</summary>
+    private static MeshSnapshot? Arrange(MeshSnapshot m, List<int> order, int hull)
+    {
+        var starts = PairStarts(m);
+        float[] Pick(float[] data, int perPair) => order.SelectMany(v => data[(starts[v] * perPair)..(starts[v + 1] * perPair)]).ToArray();
+        var uvs = order.SelectMany(v => new[] { m.RegionUVs[v * 2], m.RegionUVs[v * 2 + 1] }).ToArray();
+        if (!IsOutlineSound(uvs, hull)) return null;
+        return m with
+        {
+            WorldVerticesLength = order.Count * 2,
+            RegionUVs = uvs,
+            Bones = m.Bones == null ? null : order.SelectMany(v => m.Bones[(starts[v] + v)..(starts[v + 1] + v + 1)]).ToArray(),
+            Vertices = Pick(m.Vertices, m.Bones == null ? 2 : 3),
+            DeformKeys = EditFrames(m, starts[^1], f => Pick(f, 2)),
+            HullLength = hull,
+            // shortcut: fold lines drawn inside the mesh in Spine are dropped, keep them if someone needs them back in Spine (the game ignores them)
+            Edges = m.Edges == null ? null : Enumerable.Range(0, hull).SelectMany(i => new[] { (ushort)(i * 2), (ushort)((i + 1) % hull * 2) }).ToArray(),
+            Triangles = Triangulate(uvs, hull)
+        };
+    }
+
+    /// <summary>True when the outline has an area, never touches itself, and holds every inner vertex.</summary>
+    private static bool IsOutlineSound(float[] uvs, int hull)
+    {
+        if (hull < 3 || (hull == 3 && Math.Abs(Side(uvs, 0, 1, 2)) <= Flat)) return false;
+        for (int a = 0; a < hull; a++)
+            for (int c = a + 2; c < hull; c++)
+            {
+                int b = a + 1, d = (c + 1) % hull;
+                if (d == a) continue;
+                bool Apart(int axis) =>
+                    MathF.Max(uvs[a * 2 + axis], uvs[b * 2 + axis]) < MathF.Min(uvs[c * 2 + axis], uvs[d * 2 + axis]) ||
+                    MathF.Max(uvs[c * 2 + axis], uvs[d * 2 + axis]) < MathF.Min(uvs[a * 2 + axis], uvs[b * 2 + axis]);
+                if (!Apart(0) && !Apart(1) && Side(uvs, a, b, c) * Side(uvs, a, b, d) <= 0 && Side(uvs, c, d, a) * Side(uvs, c, d, b) <= 0) return false;
+            }
+        var outline = Enumerable.Range(0, hull).Select(i => (uvs[i * 2], uvs[i * 2 + 1])).ToArray();
+        return Enumerable.Range(hull, uvs.Length / 2 - hull).All(i => PointInPolygon(uvs[i * 2], uvs[i * 2 + 1], outline));
+    }
+
+    /// <summary>
+    /// Resets a mesh to a clean 4-vertex quad around the whole picture, unbent and placed where the picture is at rest.
+    /// Weights are dropped and deform keys go flat, because both belong to the old shape.
+    /// </summary>
+    public static void ResetToQuad(RigState rig, SlotState slot, MeshAttachment mesh)
     {
         float w = mesh.Width > 1f ? mesh.Width : (mesh.Region?.OriginalWidth ?? 100f);
         float h = mesh.Height > 1f ? mesh.Height : (mesh.Region?.OriginalHeight ?? 100f);
-        float hw = w * 0.5f, hh = h * 0.5f;
+        var old = TakeSnapshot(mesh, rig.Document);
+        var uvs = PackedCorners(mesh.Region);
+        // Points as complex numbers: multiplying turns and scales them.
+        Complex[] Unbent(float[] uv) => uv.Chunk(2).Select(p => new Complex((p[0] - 0.5f) * w, (0.5f - p[1]) * h)).ToArray();
+        var flat = Unbent(old.RegionUVs);
+        var now = PlacesOnBone().Chunk(2).Select(p => new Complex(p[0], p[1])).ToArray();
 
-        mesh.HullLength = 4;
-        mesh.RegionUVs = new[] { 0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f };
-        mesh.VertexData = new VertexData
+        // Of all placements that keep two vertices where they are, take the one that fits all vertices best. A few bent ones don't tilt it.
+        var (turn, shift, bestMiss) = (Complex.One, Complex.Zero, double.MaxValue);
+        for (int i = 0; i < flat.Length; i++)
+            for (int j = i + 1; j < flat.Length; j++)
+            {
+                if ((flat[j] - flat[i]).Magnitude < 1e-3) continue;
+                var t = (now[j] - now[i]) / (flat[j] - flat[i]);
+                if (t.Magnitude < 1e-3) continue; // both in one spot: that would shrink the picture to nothing
+                var s = now[i] - t * flat[i];
+                double miss = 0;
+                for (int v = 0; v < flat.Length && miss < bestMiss; v++) miss += (t * flat[v] + s - now[v]).Magnitude;
+                if (miss < bestMiss) (turn, shift, bestMiss) = (t, s, miss);
+            }
+        var corners = Unbent(uvs).Select(c => turn * c + shift).SelectMany(c => new[] { (float)c.Real, (float)c.Imaginary }).ToArray();
+        RestoreSnapshot(mesh, old with
         {
             WorldVerticesLength = 8,
             Bones = null,
-            Vertices = new[] { -hw, hh, hw, hh, hw, -hh, -hw, -hh }
-        };
-        mesh.Triangles = new ushort[] { 0, 1, 2, 0, 2, 3 };
-        mesh.Edges = new ushort[] { 0, 2, 2, 4, 4, 6, 6, 0 };
-        RebindMeshRegion(mesh, atlas);
+            Vertices = corners,
+            RegionUVs = uvs,
+            HullLength = 4,
+            Triangles = new ushort[] { 0, 1, 2, 0, 2, 3 },
+            Edges = new ushort[] { 0, 2, 2, 4, 4, 6, 6, 0 },
+            DeformKeys = old.DeformKeys.Select(k => (k.Track, k.Frames.Select(_ => (float[])corners.Clone()).ToArray())).ToArray()
+        }, rig.Document.Atlas);
+
+        float[] PlacesOnBone()
+        {
+            if (old.Bones == null) return old.Vertices;
+            var (rest, restSlot) = WeightEditor.AtRest(rig, slot);
+            return WorldOf(rest, restSlot, old).Chunk(2).SelectMany(p =>
+            {
+                restSlot.Bone.WorldToLocal(p[0], p[1], out float x, out float y);
+                return new[] { x, y };
+            }).ToArray();
+        }
     }
 
     /// <summary>
     /// Automatically traces the opaque alpha contour of the mesh's atlas sprite and builds a tight hull + triangulation.
+    /// The new vertices lie on the old mesh, so the picture stays in place and keeps its weights and deform keys.
     /// </summary>
     public static int TraceAlphaHull(
+        RigState rig,
+        SlotState slot,
         AtlasDocument atlas,
         MeshAttachment mesh,
         byte alphaThreshold = 24,
         float simplifyEpsilonPx = 6f,
-        float paddingPx = 2f)
+        float paddingPx = 1f)
     {
         var region = atlas.FindRegion(mesh.Path);
         if (region == null) return 0;
@@ -273,7 +520,8 @@ public static class MeshEditor
         }
         if (opaqueCount < 4) return 0;
 
-        // Collect all boundary pixels (opaque pixels touching at least one transparent/edge neighbor)
+        // Collect the padded corners of all boundary pixels (opaque pixels touching at least one transparent/edge neighbor)
+        var corners = PackedCorners(region).Select((c, i) => c * (i % 2 == 0 ? w : h)).ToArray();
         var boundaryPts = new List<(float X, float Y)>();
         for (int y = 0; y < sh; y++)
         {
@@ -282,58 +530,33 @@ public static class MeshEditor
                 if (!mask[x, y]) continue;
                 bool isEdge = x == 0 || y == 0 || x == sw - 1 || y == sh - 1
                     || !mask[x - 1, y] || !mask[x + 1, y] || !mask[x, y - 1] || !mask[x, y + 1];
-                if (isEdge)
-                    boundaryPts.Add(((x + 0.5f) * scale, (y + 0.5f) * scale));
+                if (!isEdge) continue;
+                for (int c = 0; c < 4; c++)
+                {
+                    float px = c % 2 == 0 ? x * scale - paddingPx : (x + 1) * scale + paddingPx, py = c < 2 ? y * scale - paddingPx : (y + 1) * scale + paddingPx;
+                    boundaryPts.Add((Math.Clamp(px, corners[0], corners[4]), Math.Clamp(py, corners[1], corners[5]))); // inside the packed picture
+                }
             }
         }
         if (boundaryPts.Count < 3) return 0;
 
         // Build clean outer polygon via Monotone Chain Convex Hull + optional concave radial sampling
         // (Guarantees zero self-intersections for any multi-island VFX/character sprite!)
-        var hull = BuildSimplifiedOuterHull(boundaryPts, w, h, simplifyEpsilonPx, paddingPx);
+        var hull = SimplifyOutward(ConvexHull(boundaryPts), simplifyEpsilonPx, corners);
         if (hull.Count < 3) return 0;
 
-        // Map pixel coordinates (Y-down) into mesh local space (centered, Y-up) & RegionUVs ([0..1])
-        float meshW = mesh.Width > 1f ? mesh.Width : w;
-        float meshH = mesh.Height > 1f ? mesh.Height : h;
-
-        int n = hull.Count;
-        var uvs = new float[n * 2];
-        var verts = new float[n * 2];
-        var edges = new ushort[n * 2];
-
-        for (int i = 0; i < n; i++)
-        {
-            float u = Math.Clamp(hull[i].X / w, 0f, 1f);
-            float v = Math.Clamp(hull[i].Y / h, 0f, 1f);
-            uvs[i * 2] = u;
-            uvs[i * 2 + 1] = v;
-
-            verts[i * 2] = (u - 0.5f) * meshW;
-            verts[i * 2 + 1] = (0.5f - v) * meshH;
-
-            edges[i * 2] = (ushort)(i * 2);
-            edges[i * 2 + 1] = (ushort)(((i + 1) % n) * 2);
-        }
-
-        mesh.HullLength = n;
-        mesh.RegionUVs = uvs;
-        mesh.VertexData = new VertexData
-        {
-            WorldVerticesLength = n * 2,
-            Bones = null,
-            Vertices = verts
-        };
-        mesh.Edges = edges;
-        Retriangulate(mesh);
-        RebindMeshRegion(mesh, atlas);
-        return n;
+        var old = TakeSnapshot(mesh, rig.Document);
+        var places = hull.Select(p => Locate(old.RegionUVs, old.Triangles, Math.Clamp(p.X / w, 0f, 1f), Math.Clamp(p.Y / h, 0f, 1f))).ToArray();
+        if (places[0].Length == 0) return 0; // no triangles to go by
+        int first = old.WorldVerticesLength / 2;
+        if (Arrange(Append(rig, slot, old, places), Enumerable.Range(first, hull.Count).ToList(), hull.Count) is not { } traced) return 0;
+        RestoreSnapshot(mesh, traced, atlas);
+        return hull.Count;
     }
 
-    private static List<(float X, float Y)> BuildSimplifiedOuterHull(
-        List<(float X, float Y)> pts, int w, int h, float simplifyEpsilon, float padding)
+    /// <summary>Monotone Chain Convex Hull (fast O(N log N), guaranteed non-self-intersecting).</summary>
+    private static List<(float X, float Y)> ConvexHull(List<(float X, float Y)> pts)
     {
-        // Monotone Chain Convex Hull (fast O(N log N), guaranteed non-self-intersecting)
         pts.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
 
         static float Cross((float X, float Y) o, (float X, float Y) a, (float X, float Y) b)
@@ -359,61 +582,36 @@ public static class MeshEditor
         lower.RemoveAt(lower.Count - 1);
         upper.RemoveAt(upper.Count - 1);
         lower.AddRange(upper);
-
-        if (lower.Count < 3) return lower;
-
-        // Douglas-Peucker simplification on closed ring to hit clean vertex budget
-        var simplified = SimplifyClosedPolygon(lower, MathF.Max(1.5f, simplifyEpsilon));
-        if (simplified.Count < 3) simplified = lower;
-
-        // Apply outward padding from centroid clamped to [0..w, 0..h]
-        if (MathF.Abs(padding) > 0.01f)
-        {
-            float cx = 0f, cy = 0f;
-            foreach (var p in simplified) { cx += p.X; cy += p.Y; }
-            cx /= simplified.Count;
-            cy /= simplified.Count;
-
-            for (int i = 0; i < simplified.Count; i++)
-            {
-                float dx = simplified[i].X - cx;
-                float dy = simplified[i].Y - cy;
-                float len = MathF.Sqrt(dx * dx + dy * dy);
-                if (len > 1e-4f)
-                {
-                    float nx = Math.Clamp(simplified[i].X + (dx / len) * padding, 0f, w);
-                    float ny = Math.Clamp(simplified[i].Y + (dy / len) * padding, 0f, h);
-                    simplified[i] = (nx, ny);
-                }
-            }
-        }
-
-        return simplified;
+        return lower;
     }
 
-    private static List<(float X, float Y)> SimplifyClosedPolygon(List<(float X, float Y)> ring, float eps)
+    /// <summary>
+    /// Fewer corners for a convex outline: an edge goes when the two next to it, made longer, meet close beyond it.
+    /// That only ever grows the outline, so it never cuts into the picture.
+    /// </summary>
+    private static List<(float X, float Y)> SimplifyOutward(List<(float X, float Y)> ring, float eps, float[] corners)
     {
-        if (ring.Count <= 4) return ring;
+        eps = MathF.Max(1.5f, eps);
         var res = new List<(float X, float Y)>(ring);
-        bool removed = true;
-        while (removed && res.Count > 4)
+        while (res.Count > 4)
         {
-            removed = false;
-            int bestIdx = -1;
-            float minDist = eps;
+            var (edge, meet, nearest) = (-1, (X: 0f, Y: 0f), eps);
             for (int i = 0; i < res.Count; i++)
             {
-                var prev = res[(i - 1 + res.Count) % res.Count];
-                var cur = res[i];
-                var next = res[(i + 1) % res.Count];
-                float d = PointToLineDist(cur, prev, next);
-                if (d < minDist) { minDist = d; bestIdx = i; }
+                var (before, a, b, after) = (res[(i + res.Count - 1) % res.Count], res[i], res[(i + 1) % res.Count], res[(i + 2) % res.Count]);
+                float ax = a.X - before.X, ay = a.Y - before.Y, bx = b.X - after.X, by = b.Y - after.Y;
+                float det = ax * by - ay * bx;
+                if (MathF.Abs(det) < 1e-6f) continue;
+                float alongA = ((b.X - a.X) * by - (b.Y - a.Y) * bx) / det, alongB = ((b.X - a.X) * ay - (b.Y - a.Y) * ax) / det;
+                if (alongA < 0f || alongB < 0f) continue; // they part
+                var m = (X: a.X + ax * alongA, Y: a.Y + ay * alongA);
+                float d = PointToLineDist(m, a, b);
+                if (d >= nearest || m.X < corners[0] || m.X > corners[4] || m.Y < corners[1] || m.Y > corners[5]) continue;
+                (edge, meet, nearest) = (i, m, d);
             }
-            if (bestIdx >= 0)
-            {
-                res.RemoveAt(bestIdx);
-                removed = true;
-            }
+            if (edge < 0) break;
+            res[edge] = meet;
+            res.RemoveAt((edge + 1) % res.Count);
         }
         return res;
     }
@@ -427,12 +625,12 @@ public static class MeshEditor
     }
 
     /// <summary>
-    /// Adds evenly spaced interior deformation vertices inside the mesh hull and re-triangulates.
+    /// Adds evenly spaced interior deformation vertices inside the mesh hull and re-triangulates. The picture, weights and deform keys stay as they are.
     /// </summary>
-    public static int GenerateInteriorVertices(MeshAttachment mesh, AtlasDocument? atlas, int gridDivisions = 3)
+    public static int GenerateInteriorVertices(RigState rig, SlotState slot, MeshAttachment mesh, AtlasDocument? atlas, int gridDivisions = 3)
     {
-        int hullCount = Math.Clamp(mesh.HullLength, 3, mesh.RegionUVs.Length / 2);
-        if (hullCount < 3 || mesh.VertexData.IsWeighted) return 0; // require unweighted or bind-pose first
+        int hullCount = mesh.HullLength;
+        if (hullCount < 3 || hullCount > mesh.RegionUVs.Length / 2 || mesh.Triangles.Length < 3) return 0;
 
         var hullUv = new (float X, float Y)[hullCount];
         float minU = 1f, maxU = 0f, minV = 1f, maxV = 0f;
@@ -447,22 +645,8 @@ public static class MeshEditor
 
         // Keep existing hull + existing interior points, add grid samples strictly inside hull
         var newUvs = new List<float>(mesh.RegionUVs);
-        var newVerts = new List<float>(mesh.VertexData.Vertices);
-        float meshW = mesh.Width > 1f ? mesh.Width : 100f;
-        float meshH = mesh.Height > 1f ? mesh.Height : 100f;
-
-        // Estimate center offset from hull average
-        float avgVx = 0, avgVy = 0, avgU = 0, avgV = 0;
-        for (int i = 0; i < hullCount; i++)
-        {
-            avgU += mesh.RegionUVs[i * 2];
-            avgV += mesh.RegionUVs[i * 2 + 1];
-            avgVx += mesh.VertexData.Vertices[i * 2];
-            avgVy += mesh.VertexData.Vertices[i * 2 + 1];
-        }
-        avgU /= hullCount; avgV /= hullCount; avgVx /= hullCount; avgVy /= hullCount;
-
-        int added = 0;
+        var old = TakeSnapshot(mesh, rig.Document);
+        var places = new List<(int V, float Share)[]>();
         int divs = Math.Clamp(gridDivisions, 2, 12);
         float minSpacing = MathF.Min(maxU - minU, maxV - minV) / (divs * 2.2f);
 
@@ -485,103 +669,80 @@ public static class MeshEditor
 
                 newUvs.Add(u);
                 newUvs.Add(v);
-                newVerts.Add(avgVx + (u - avgU) * meshW);
-                newVerts.Add(avgVy + (avgV - v) * meshH);
-                added++;
+                places.Add(Locate(old.RegionUVs, old.Triangles, u, v));
             }
         }
 
-        if (added > 0)
-        {
-            mesh.RegionUVs = newUvs.ToArray();
-            mesh.VertexData.Vertices = newVerts.ToArray();
-            mesh.VertexData.WorldVerticesLength = newVerts.Count;
-            Retriangulate(mesh);
-            RebindMeshRegion(mesh, atlas);
-        }
-
-        return added;
+        if (places.Count == 0) return 0;
+        var grown = Append(rig, slot, old, places.ToArray());
+        if (Arrange(grown, Enumerable.Range(0, grown.WorldVerticesLength / 2).ToList(), hullCount) is not { } filled) return 0;
+        RestoreSnapshot(mesh, filled, atlas);
+        return places.Count;
     }
 
+    /// <summary>Twice the UV area of a triangle below which its corners count as one line (float rounding).</summary>
+    private const double Flat = 1e-7;
+
+    /// <summary>Twice the signed area of a triangle: positive when c is on the inner side of a to b.</summary>
+    private static double Side(float[] points, int a, int b, int c) =>
+        ((double)points[b * 2] - points[a * 2]) * ((double)points[c * 2 + 1] - points[a * 2 + 1]) -
+        ((double)points[b * 2 + 1] - points[a * 2 + 1]) * ((double)points[c * 2] - points[a * 2]);
+
     /// <summary>
-    /// Bowyer-Watson Delaunay triangulation in UV space, discarding exterior triangles outside the hull polygon.
+    /// Constrained Delaunay triangulation in UV space: cuts the outline into ears, splits them at the inner vertices, then flips edges
+    /// until the triangles are as round as they get. It fills exactly the outline, also a concave one.
     /// </summary>
-    public static void Retriangulate(MeshAttachment mesh)
+    private static ushort[] Triangulate(float[] uvs, int hull)
     {
-        int n = mesh.RegionUVs.Length / 2;
-        if (n < 3) { mesh.Triangles = Array.Empty<ushort>(); return; }
+        // A triangle is three entries: each of its edges, in turning order, leads to the corner across from it.
+        var corners = new Dictionary<(int A, int B), int>();
+        void Add(int a, int b, int c) => (corners[(a, b)], corners[(b, c)], corners[(c, a)]) = (c, a, b);
+        void Remove(int a, int b, int c) { corners.Remove((a, b)); corners.Remove((b, c)); corners.Remove((c, a)); }
 
-        var pts = new (double X, double Y)[n + 3];
-        for (int i = 0; i < n; i++)
-            pts[i] = (mesh.RegionUVs[i * 2], mesh.RegionUVs[i * 2 + 1]);
-
-        // Super-triangle enclosing [0..1] UV space generously
-        pts[n] = (-10.0, -10.0);
-        pts[n + 1] = (20.0, -10.0);
-        pts[n + 2] = (0.5, 20.0);
-
-        var tris = new List<(int A, int B, int C)> { (n, n + 1, n + 2) };
-
-        for (int p = 0; p < n; p++)
+        var ring = Enumerable.Range(0, hull).ToList();
+        if (Enumerable.Range(1, hull - 2).Sum(i => Side(uvs, 0, i, i + 1)) < 0) ring.Reverse();
+        while (ring.Count >= 3)
         {
-            var bad = new List<(int A, int B, int C)>();
-            foreach (var t in tris)
-                if (InCircumcircle(pts[p], pts[t.A], pts[t.B], pts[t.C]))
-                    bad.Add(t);
-
-            var edgeCounts = new Dictionary<(int, int), int>();
-            void AddEdge(int u, int v)
+            (int A, int B, int C) Ear(int i) => (ring[(i + ring.Count - 1) % ring.Count], ring[i], ring[(i + 1) % ring.Count]);
+            bool IsOpen(int i)
             {
-                var key = u < v ? (u, v) : (v, u);
-                edgeCounts[key] = edgeCounts.TryGetValue(key, out int c) ? c + 1 : 1;
+                var (a, b, c) = Ear(i);
+                return Side(uvs, a, b, c) > Flat && !ring.Any(p => p != a && p != b && p != c &&
+                    Side(uvs, a, b, p) >= -Flat && Side(uvs, b, c, p) >= -Flat && Side(uvs, c, a, p) >= -Flat);
             }
-
-            foreach (var t in bad)
-            {
-                tris.Remove(t);
-                AddEdge(t.A, t.B);
-                AddEdge(t.B, t.C);
-                AddEdge(t.C, t.A);
-            }
-
-            foreach (var kv in edgeCounts)
-            {
-                if (kv.Value == 1)
-                    tris.Add((kv.Key.Item1, kv.Key.Item2, p));
-            }
+            var spots = Enumerable.Range(0, ring.Count);
+            int ear = spots.Where(IsOpen).DefaultIfEmpty(-1).First();
+            if (ear < 0) ear = spots.MaxBy(i => { var (a, b, c) = Ear(i); return Side(uvs, a, b, c); }); // a broken outline: fill what can be filled
+            var (x, y, z) = Ear(ear);
+            if (Side(uvs, x, y, z) <= 0) break;
+            Add(x, y, z);
+            ring.RemoveAt(ear);
         }
 
-        // Remove triangles touching super-triangle vertices or whose centroid falls outside the hull
-        int hullCount = Math.Clamp(mesh.HullLength, 3, n);
-        var hullPoly = new (float X, float Y)[hullCount];
-        for (int i = 0; i < hullCount; i++)
-            hullPoly[i] = (mesh.RegionUVs[i * 2], mesh.RegionUVs[i * 2 + 1]);
-
-        var indices = new List<ushort>(tris.Count * 3);
-        foreach (var t in tris)
+        for (int p = hull; p < uvs.Length / 2 && corners.Count > 0; p++)
         {
-            if (t.A >= n || t.B >= n || t.C >= n) continue;
-            float cx = (float)((pts[t.A].X + pts[t.B].X + pts[t.C].X) / 3.0);
-            float cy = (float)((pts[t.A].Y + pts[t.B].Y + pts[t.C].Y) / 3.0);
-            if (!PointInPolygon(cx, cy, hullPoly)) continue;
-
-            indices.Add((ushort)t.A);
-            indices.Add((ushort)t.B);
-            indices.Add((ushort)t.C);
+            double Inside((int A, int B) e) => Math.Min(Side(uvs, e.A, e.B, p), Math.Min(Side(uvs, e.B, corners[e], p), Side(uvs, corners[e], e.A, p)));
+            var edge = corners.Keys.MaxBy(Inside);
+            if (Inside(edge) < -Flat) continue; // outside the outline
+            var (a, b, c) = (edge.A, edge.B, corners[edge]);
+            Remove(a, b, c);
+            Add(a, b, p); Add(b, c, p); Add(c, a, p);
         }
 
-        // Fallback simple fan if numerical degeneracy left 0 triangles
-        if (indices.Count == 0 && hullCount >= 3)
+        (double, double) At(int i) => (uvs[i * 2], uvs[i * 2 + 1]);
+        var suspects = new Stack<(int A, int B)>(corners.Keys);
+        while (suspects.TryPop(out var edge))
         {
-            for (int i = 1; i < hullCount - 1; i++)
-            {
-                indices.Add(0);
-                indices.Add((ushort)i);
-                indices.Add((ushort)(i + 1));
-            }
+            var (a, b) = edge;
+            if (!corners.TryGetValue((a, b), out int p) || !corners.TryGetValue((b, a), out int q)) continue; // on the outline, or already flipped
+            if (Side(uvs, a, q, p) <= Flat || Side(uvs, q, b, p) <= Flat) continue;
+            if (Side(uvs, a, b, p) > Flat && Side(uvs, b, a, q) > Flat && !InCircumcircle(At(q), At(a), At(b), At(p))) continue;
+            Remove(a, b, p); Remove(b, a, q);
+            Add(a, q, p); Add(q, b, p);
+            foreach (var next in new[] { (a, q), (q, b), (b, p), (p, a) }) suspects.Push(next);
         }
-
-        mesh.Triangles = indices.ToArray();
+        return corners.Where(t => t.Key.A < t.Key.B && t.Key.A < t.Value)
+            .SelectMany(t => new[] { (ushort)t.Key.A, (ushort)t.Key.B, (ushort)t.Value }).ToArray();
     }
 
     private static bool InCircumcircle((double X, double Y) p, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c)

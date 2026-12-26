@@ -636,7 +636,7 @@
 
             <Border Height="1" Background="#28FFFFFF" Margin="3,4" />
 
-            <Button Classes="iconTool toolMesh" Classes.active="{Binding IsEditMeshTool}" Command="{Binding SetToolCommand}" CommandParameter="EditMesh" ToolTip.Tip="Edit Mesh Vertices / Deform (M)">
+            <Button Classes="iconTool toolMesh" Classes.active="{Binding IsEditMeshTool}" Command="{Binding SetToolCommand}" CommandParameter="EditMesh" ToolTip.Tip="Edit Mesh Vertices in Rig mode (M)&#10;To key a deform, go back to Animate mode and drag a vertex">
               <StackPanel Spacing="3">
                 <PathIcon Classes="sm" Data="{StaticResource Icon.Mesh}" />
                 <TextBlock Text="Mesh" />
@@ -752,14 +752,14 @@
                 <Border Width="1" Height="16" Background="{DynamicResource KariDivider}" VerticalAlignment="Center" Margin="0,0,3,0" />
                 <kari:ScrubNumberBox Label="Depth"
                                          LabelAccent="#A78BFA"
-                                         Value="{Binding AutoIkChainLength}"
+                                         Value="{Binding AutoIkChainLength}" DefaultValue="3"
                                          Minimum="1" Maximum="8" Step="1"
                                          FormatString="0"
                                          Width="68"
                                          ToolTip.Tip="IK chain depth (1–8)" />
                 <kari:ScrubNumberBox Label="Flex"
                                          LabelAccent="{DynamicResource KariAccent}"
-                                         Value="{Binding AutoIkTolerance}"
+                                         Value="{Binding AutoIkTolerance}" DefaultValue="0.65"
                                          Minimum="0.05" Maximum="1" Step="0.05"
                                          FormatString="0.00"
                                          Width="70"
@@ -1721,7 +1721,7 @@
                           <kari:ScrubNumberBox Grid.Row="1" Grid.Column="0" Margin="0,0,0,5" Label="In" LabelAccent="#A78BFA" Value="{Binding ClipSourceIn}" Minimum="0" Step="0.05" FormatString="0.00" Suffix="s" ToolTip.Tip="Source In" />
                           <kari:ScrubNumberBox Grid.Row="1" Grid.Column="2" Margin="0,0,0,5" Label="Out" LabelAccent="#A78BFA" Value="{Binding ClipSourceOut}" Minimum="0.02" Step="0.05" FormatString="0.00" Suffix="s" ToolTip.Tip="Source Out" />
 
-                          <kari:ScrubNumberBox Grid.Row="2" Grid.Column="0" Label="Speed" LabelAccent="#FBBF24" Value="{Binding ClipSpeed}" Minimum="0.1" Maximum="8" Step="0.05" FormatString="0.00" Suffix="×" ToolTip.Tip="Speed (Alt+Drag clip edge)" />
+                          <kari:ScrubNumberBox Grid.Row="2" Grid.Column="0" Label="Speed" LabelAccent="#FBBF24" Value="{Binding ClipSpeed}" DefaultValue="1" Minimum="0.1" Maximum="8" Step="0.05" FormatString="0.00" Suffix="×" ToolTip.Tip="Speed (Alt+Drag clip edge)" />
                           <ComboBox Grid.Row="2" Grid.Column="2" SelectedIndex="{Binding ClipBlendIndex}" HorizontalAlignment="Stretch" ToolTip.Tip="Blend Mode">
                             <ComboBoxItem Content="Normal" />
                             <ComboBoxItem Content="Additive" />
@@ -1767,7 +1767,7 @@
                         </Grid>
                         <Grid ColumnDefinitions="76,*">
                           <TextBlock Grid.Column="0" Text="FPS" Classes="fieldLabel" />
-                          <kari:ScrubNumberBox Grid.Column="1" Label="FPS" LabelAccent="{DynamicResource KariAccent}" Value="{Binding FlipbookImportFps}" Step="1" FormatString="0" />
+                          <kari:ScrubNumberBox Grid.Column="1" Label="FPS" LabelAccent="{DynamicResource KariAccent}" Value="{Binding FlipbookImportFps}" DefaultValue="30" Step="1" FormatString="0" />
                         </Grid>
                         <Grid ColumnDefinitions="76,*">
                           <TextBlock Grid.Column="0" Text="Blend" Classes="fieldLabel" />
@@ -1834,8 +1834,8 @@
                         <TextBlock Text="Mesh Shape" Classes="cardTitle" />
                       </StackPanel>
                       <Grid ColumnDefinitions="*,6,*">
-                        <kari:ScrubNumberBox Grid.Column="0" Label="Alpha" LabelAccent="{DynamicResource KariAccent}" Value="{Binding TraceAlphaThreshold}" Step="2" FormatString="0" ToolTip.Tip="Auto-Trace ignores pixels more see-through than this (1–250)" />
-                        <kari:ScrubNumberBox Grid.Column="2" Label="Simplify" LabelAccent="{DynamicResource KariTextMuted}" Value="{Binding TraceSimplifyEpsilon}" Step="0.5" FormatString="0.#" ToolTip.Tip="Higher gives Auto-Trace fewer vertices" />
+                        <kari:ScrubNumberBox Grid.Column="0" Label="Alpha" LabelAccent="{DynamicResource KariAccent}" Value="{Binding TraceAlphaThreshold}" DefaultValue="24" Step="2" FormatString="0" ToolTip.Tip="Auto-Trace ignores pixels more see-through than this (1–250)" />
+                        <kari:ScrubNumberBox Grid.Column="2" Label="Simplify" LabelAccent="{DynamicResource KariTextMuted}" Value="{Binding TraceSimplifyEpsilon}" DefaultValue="6" Step="0.5" FormatString="0.#" ToolTip.Tip="Higher gives Auto-Trace fewer vertices" />
                       </Grid>
                       <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
                         <Button Grid.Row="0" Grid.Column="0" Command="{Binding TraceAlphaHullCommand}" Classes="gridActionBtn">
@@ -1863,6 +1863,7 @@
                           </StackPanel>
                         </Button>
                       </Grid>
+                      <TextBlock Text="Edit Vertices switches to Rig mode:&#10;Ctrl+click: add a vertex&#10;Alt+click: delete a vertex&#10;Ctrl+drag: move a vertex, picture stays&#10;To key a deform, go back to Animate mode and drag a vertex." FontSize="11" Foreground="{DynamicResource KariTextSecondary}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
 
@@ -1921,7 +1922,7 @@
                         <ComboBox Grid.Column="1" SelectedIndex="{Binding WeightBrushModeIndex}" HorizontalAlignment="Stretch">
                           <ComboBoxItem Content="Add Weight (Selected Bone)" />
                           <ComboBoxItem Content="Remove Weight (Selected Bone)" />
-                          <ComboBoxItem Content="Direct (Click a Vertex)" />
+                          <ComboBoxItem Content="Direct (Drag a Vertex Up or Down)" />
                         </ComboBox>
                       </Grid>
                       <Grid ColumnDefinitions="76,*,38" IsVisible="{Binding IsWeightBrushActive}">
@@ -1972,7 +1973,7 @@
                       <Grid ColumnDefinitions="76,*,64">
                         <TextBlock Grid.Column="0" Text="Intensity" Classes="fieldLabel" />
                         <Slider Grid.Column="1" Minimum="0.01" Maximum="3.0" Value="{Binding PresetIntensity}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
-                        <kari:ScrubNumberBox Grid.Column="2" Value="{Binding PresetIntensity}" Minimum="0.01" Maximum="4" Step="0.01" FormatString="0.00" Suffix="×" />
+                        <kari:ScrubNumberBox Grid.Column="2" Value="{Binding PresetIntensity}" DefaultValue="1" Minimum="0.01" Maximum="4" Step="0.01" FormatString="0.00" Suffix="×" />
                       </Grid>
                       <Grid ColumnDefinitions="76,92,*">
                         <TextBlock Grid.Column="0" Text="Cycles" Classes="fieldLabel" />
@@ -2002,7 +2003,7 @@
                       <Grid ColumnDefinitions="76,*,64">
                         <TextBlock Grid.Column="0" Text="Intensity" Classes="fieldLabel" />
                         <Slider Grid.Column="1" Minimum="0.01" Maximum="3.0" Value="{Binding SelectedLayerIntensity}" kari:SliderReset.DefaultValue="1.0" Margin="0,0,6,0" />
-                        <kari:ScrubNumberBox Grid.Column="2" Value="{Binding SelectedLayerIntensity}" Minimum="0.01" Maximum="4" Step="0.01" FormatString="0.00" Suffix="×" />
+                        <kari:ScrubNumberBox Grid.Column="2" Value="{Binding SelectedLayerIntensity}" DefaultValue="1" Minimum="0.01" Maximum="4" Step="0.01" FormatString="0.00" Suffix="×" />
                       </Grid>
                       <Grid ColumnDefinitions="76,92,*">
                         <TextBlock Grid.Column="0" Text="Cycles" Classes="fieldLabel" />
@@ -2041,6 +2042,7 @@
   <!-- =================================================================== -->
   <kari:KariToastHost Service="{Binding ToastService}"
                       Margin="16,0,16,38" />
+  <WindowNotificationManager x:Name="Notifications" />
 
   <!-- F1 keyboard shortcut list -->
   <views:ShortcutsOverlay x:Name="ShortcutsOverlay" />

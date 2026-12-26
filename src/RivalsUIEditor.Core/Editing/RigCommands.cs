@@ -35,6 +35,7 @@ public sealed class CompositeCommand : IEditorCommand
 {
     private readonly List<IEditorCommand> _commands;
     public string Description { get; }
+    public long HeldBytes => _commands.Sum(c => c.HeldBytes);
 
     public CompositeCommand(string description, IEnumerable<IEditorCommand> commands)
     {

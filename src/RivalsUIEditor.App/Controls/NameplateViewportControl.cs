@@ -179,6 +179,8 @@ public sealed partial class NameplateViewportControl : Control
     private int _dragMeshVertexIndex = -1;
     private MeshAttachment? _dragMesh;
     private MeshSnapshot? _dragMeshStartSnapshot;
+    private MeshSnapshot? _slideMeshFrom; // set while Ctrl-dragging a vertex across the picture
+    private string? _meshEditName; // what the drag did so far
     private float[]? _dragDeformFrame;
     private int _dragDeformSlotIndex = -1;
     private bool _isPaintingWeights;
@@ -220,6 +222,7 @@ public sealed partial class NameplateViewportControl : Control
     public event Action<int, System.Collections.Generic.IReadOnlyDictionary<int, BonePose>>? ChainPoseUpdated;
     public event Action<int, System.Collections.Generic.IReadOnlyDictionary<int, BonePose>, System.Collections.Generic.IReadOnlyDictionary<int, BonePose>>? ChainPoseCommitted;
     public event Action<MeshAttachment, MeshSnapshot, MeshSnapshot, string>? MeshEditCommitted;
+    public event Action<string>? MeshEditRefused;
     public event Action<int>? WeightVertexPicked;
     public event Action<double>? WeightVertexDragged;
     public event Action? WeightVertexDragEnded;
@@ -906,6 +909,12 @@ public sealed partial class NameplateViewportControl : Control
                 if (slot != null && mesh != null)
                 {
                     int bestV = HitTestMeshVertex(slot, mesh, pos);
+                    if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0)
+                    {
+                        PressMeshTopology(e, slot, mesh, bestV, pos);
+                        e.Handled = true;
+                        return;
+                    }
                     if (bestV >= 0)
                     {
                         _dragMesh = mesh;
@@ -1053,6 +1062,59 @@ public sealed partial class NameplateViewportControl : Control
         WeightEditor.PaintBrush(_rigState, slot, mesh, _options.SelectedBoneIndex, wx, wy, radiusWorld, _weightBrushStrength, _weightBrushMode);
     }
 
+    /// <summary>Alt+click deletes the vertex. Ctrl+press adds one, or takes the one under the mouse, and dragging slides it across the picture.</summary>
+    private void PressMeshTopology(PointerPressedEventArgs e, SlotState slot, MeshAttachment mesh, int vertex, Point pos)
+    {
+        var atlas = _rigState!.Document.Atlas;
+        bool delete = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        if (_editorMode != EditorMode.Rig)
+        {
+            MeshEditRefused?.Invoke("Vertices can only be added or deleted in Rig mode (Ctrl+Tab).");
+            return;
+        }
+        if (mesh.HullLength < 3)
+        {
+            MeshEditRefused?.Invoke("This mesh has no outline. Use Auto-Trace or Reset to Rectangle first.");
+            return;
+        }
+        var before = MeshEditor.TakeSnapshot(mesh, _rigState.Document);
+        if (delete)
+        {
+            if (vertex < 0) return;
+            if (MeshEditor.DeleteVertex(before, vertex) is not { } less)
+            {
+                MeshEditRefused?.Invoke(mesh.HullLength <= 3 && vertex < mesh.HullLength
+                    ? "A mesh needs at least 3 outline vertices."
+                    : "Can't delete this vertex: the outline would cross itself.");
+                return;
+            }
+            MeshEditor.RestoreSnapshot(mesh, less, atlas);
+            MeshEditCommitted?.Invoke(mesh, before, less, "Delete Mesh Vertex");
+            InvalidateVisual();
+            return;
+        }
+
+        _meshEditName = null;
+        _slideMeshFrom = before;
+        if (vertex < 0)
+        {
+            var (wx, wy) = ScreenToWorld(pos);
+            if (MeshEditor.AddVertex(_rigState, slot, before, wx, wy, 8f / MathF.Max(0.05f, _zoom), out vertex) is not { } more)
+            {
+                _slideMeshFrom = null;
+                MeshEditRefused?.Invoke("Ctrl+click inside the mesh or on its outline to add a vertex.");
+                return;
+            }
+            MeshEditor.RestoreSnapshot(mesh, more, atlas);
+            _slideMeshFrom = more;
+            _meshEditName = "Add Mesh Vertex";
+        }
+        (_dragMesh, _dragMeshVertexIndex, _dragMeshStartSnapshot, _pressStartPos) = (mesh, vertex, before, pos);
+        (_dragDeformFrame, _dragDeformSlotIndex) = (null, -1);
+        e.Pointer.Capture(this);
+        InvalidateVisual();
+    }
+
     private int HitTestMeshVertex(SlotState slot, MeshAttachment mesh, Point pos)
     {
         if (_rigState == null) return -1;
@@ -1066,6 +1128,15 @@ public sealed partial class NameplateViewportControl : Control
             if (d < bestD) { bestD = d; bestV = i / 2; }
         }
         return bestV;
+    }
+
+    /// <summary>The vertex a click here would take, or the one a drag holds. -1 for none.</summary>
+    private int HoveredVertex()
+    {
+        if (_dragMeshVertexIndex >= 0) return _dragMeshVertexIndex;
+        bool picksVertices = _activeTool == ViewportTool.EditMesh || (_activeTool == ViewportTool.Weights && _weightBrushMode == WeightBrushMode.Direct && _weightDragY == null);
+        var (slot, mesh) = GetActiveSelectedMesh();
+        return picksVertices && IsPointerOver && slot != null && mesh != null ? HitTestMeshVertex(slot, mesh, _lastHoverPointer) : -1;
     }
 
     private bool UpdateWeightVertex(Point pos)
@@ -1476,7 +1547,18 @@ public sealed partial class NameplateViewportControl : Control
             if (slot != null)
             {
                 var (wx, wy) = ScreenToWorld(pos);
-                if (_editorMode == EditorMode.Rig)
+                if (_slideMeshFrom != null)
+                {
+                    // A click with a shaky hand moves nothing. Where the outline would break, the vertex waits at the last good spot.
+                    if ((_dragHudText != null || Point.Distance(pos, _pressStartPos) >= 3) &&
+                        MeshEditor.SlideVertex(_rigState, slot, _slideMeshFrom, _dragMeshVertexIndex, wx, wy) is { } moved)
+                    {
+                        MeshEditor.RestoreSnapshot(_dragMesh, moved, _rigState.Document.Atlas);
+                        _meshEditName ??= "Reshape Mesh";
+                        _dragHudText = $"Reshape Vertex #{_dragMeshVertexIndex}  ({wx:F1}, {wy:F1})";
+                    }
+                }
+                else if (_editorMode == EditorMode.Rig)
                 {
                     MeshEditor.MoveVertexWorld(_rigState, slot, _dragMesh, _dragMeshVertexIndex, wx, wy);
                     _dragHudText = $"Rig Vertex #{_dragMeshVertexIndex}  ({wx:F1}, {wy:F1})";
@@ -1616,11 +1698,8 @@ public sealed partial class NameplateViewportControl : Control
         }
         UpdateHoveredSlot();
 
-        if (_activeTool == ViewportTool.Weights)
-        {
-            if (_weightBrushMode != WeightBrushMode.Direct) UpdateWeightVertex(pos);
-            RequestDeferredRedraw();
-        }
+        if (_activeTool == ViewportTool.Weights && _weightBrushMode != WeightBrushMode.Direct) UpdateWeightVertex(pos);
+        if (_activeTool is ViewportTool.Weights or ViewportTool.EditMesh) RequestDeferredRedraw(); // the brush ring and the hovered vertex
 
         // Update hover highlight for gizmo handles (skip in Select/EditMesh/Weights where no gizmo is drawn)
         if (_activeTool is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear)
@@ -1807,6 +1886,8 @@ public sealed partial class NameplateViewportControl : Control
             var deformFrame = _dragDeformFrame;
             int deformSlot = _dragDeformSlotIndex;
             bool wasPaint = _isPaintingWeights;
+            string? name = _slideMeshFrom != null ? _meshEditName : wasPaint ? "Paint Mesh Weights" : "Move Mesh Vertex";
+            _slideMeshFrom = null;
             _dragMesh = null;
             _dragMeshVertexIndex = -1;
             _dragMeshStartSnapshot = null;
@@ -1820,10 +1901,10 @@ public sealed partial class NameplateViewportControl : Control
             {
                 DeformKeyCommitted?.Invoke(deformSlot, mesh, deformFrame);
             }
-            else if (before != null)
+            else if (before != null && name != null)
             {
                 var after = MeshEditor.TakeSnapshot(mesh, _rigState.Document);
-                MeshEditCommitted?.Invoke(mesh, before, after, wasPaint ? "Paint Mesh Weights" : "Move Mesh Vertex");
+                MeshEditCommitted?.Invoke(mesh, before, after, name);
             }
             InvalidateVisual();
             e.Handled = true;
@@ -1956,7 +2037,7 @@ public sealed partial class NameplateViewportControl : Control
     {
         base.OnPointerExited(e);
         _tapeAt = null;
-        if (RulersActive) RequestDeferredRedraw();
+        if (RulersActive || _activeTool is ViewportTool.Weights or ViewportTool.EditMesh) RequestDeferredRedraw();
         SetHoveredSlot(-1);
         if (_hoveredWidgetField != NameplateWidgetTextField.None)
         {
@@ -2098,6 +2179,7 @@ public sealed partial class NameplateViewportControl : Control
             _weightBrushRadiusPx,
             _weightBrushMode,
             _weightVertexSlot == GetActiveSelectedMesh().Slot?.Data ? _weightVertex : -1,
+            HoveredVertex(),
             _lastHoverPointer,
             !IsReadOnlyPreview && _isCreatingBone,
             _createStartWx, _createStartWy, _createCurWx, _createCurWy,
@@ -2179,6 +2261,7 @@ public sealed partial class NameplateViewportControl : Control
         private readonly float _brushRadiusPx;
         private readonly WeightBrushMode _brushMode;
         private readonly int _weightVertex;
+        private readonly int _hoveredVertex;
         private readonly Point _hoverPtr;
         private readonly bool _isCreatingBone;
         private readonly float _cbX0, _cbY0, _cbX1, _cbY1;
@@ -2227,6 +2310,7 @@ public sealed partial class NameplateViewportControl : Control
             float brushRadiusPx,
             WeightBrushMode brushMode,
             int weightVertex,
+            int hoveredVertex,
             Point hoverPtr,
             bool isCreatingBone,
             float cbX0, float cbY0, float cbX1, float cbY1,
@@ -2274,6 +2358,7 @@ public sealed partial class NameplateViewportControl : Control
             _brushRadiusPx = brushRadiusPx;
             _brushMode = brushMode;
             _weightVertex = weightVertex;
+            _hoveredVertex = hoveredVertex;
             _hoverPtr = hoverPtr;
             _isCreatingBone = isCreatingBone;
             _cbX0 = cbX0; _cbY0 = cbY0; _cbX1 = cbX1; _cbY1 = cbY1;
@@ -3127,6 +3212,15 @@ public sealed partial class NameplateViewportControl : Control
                             canvas.DrawCircle(p.X, p.Y, pr, pieStroke);
                         }
                     }
+
+                    if (_hoveredVertex >= 0 && _hoveredVertex < vCount)
+                    {
+                        float r = table != null && _hoveredVertex == _weightVertex ? 14.5f : 8f;
+                        using var ring = new SKPaint { Color = ThemeColors.Neutral(15, 23, 42), Style = SKPaintStyle.Stroke, StrokeWidth = 4.5f, IsAntialias = true };
+                        canvas.DrawCircle(screenPts[_hoveredVertex], r, ring);
+                        (ring.Color, ring.StrokeWidth) = (SKColors.White, 2.2f); // the dark edge keeps it visible on bright pictures
+                        canvas.DrawCircle(screenPts[_hoveredVertex], r, ring);
+                    }
                 }
             }
 
@@ -3144,48 +3238,6 @@ public sealed partial class NameplateViewportControl : Control
                 };
                 canvas.DrawCircle((float)_hoverPtr.X, (float)_hoverPtr.Y, _brushRadiusPx, brushPaint);
             }
-
-            // 3. Top-right / bottom-right contextual tool badge so tool activation is unmistakable
-            string badgeText;
-            SKColor accent;
-            if (activeMesh != null)
-            {
-                int vc = activeMesh.VertexData.WorldVerticesLength / 2;
-                if (_tool == ViewportTool.EditMesh)
-                {
-                    badgeText = $"EDIT MESH · {activeMesh.Name} ({vc} verts) · Drag vertices or click any mesh";
-                    accent = new SKColor(56, 189, 248);
-                }
-                else
-                {
-                    string bName = _options.SelectedBoneIndex >= 0 && _options.SelectedBoneIndex < _rig.Bones.Length
-                        ? _rig.Bones[_options.SelectedBoneIndex].Data.Name
-                        : "none";
-                    string modeLbl = _brushMode == WeightBrushMode.Remove ? "Remove" : "Add";
-                    badgeText = _brushMode == WeightBrushMode.Direct
-                        ? $"VERTEX WEIGHTS · {activeMesh.Name} · Click a vertex, drag it up or down"
-                        : $"WEIGHT PAINT ({modeLbl}) · {activeMesh.Name} → Bone: {bName}";
-                    accent = new SKColor(251, 191, 36);
-                }
-            }
-            else
-            {
-                badgeText = "NO MESH SELECTED · Click a highlighted mesh or Convert Region → Mesh in Mesh & Weights";
-                accent = new SKColor(248, 113, 113);
-            }
-
-            using var txtPaint = new SKPaint { Color = ThemeColors.Neutral(241, 245, 249), TextSize = 11.5f, IsAntialias = true };
-            float tw = txtPaint.MeasureText(badgeText);
-            float bx = MathF.Max(12f, vw - tw - 34f);
-            float by = 52f; // below the floating toolbar
-            var pill = new SKRect(bx, by, bx + tw + 22f, by + 24f);
-            using var pillBg = new SKPaint { Color = ThemeColors.Neutral(15, 20, 30, 225), IsAntialias = true };
-            using var pillBorder = new SKPaint { Color = accent.WithAlpha(185), Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f, IsAntialias = true };
-            canvas.DrawRoundRect(pill, 6f, 6f, pillBg);
-            canvas.DrawRoundRect(pill, 6f, 6f, pillBorder);
-            using var dotPaint = new SKPaint { Color = accent, IsAntialias = true };
-            canvas.DrawCircle(bx + 10f, by + 12f, 3.5f, dotPaint);
-            canvas.DrawText(badgeText, bx + 18f, by + 16f, txtPaint);
         }
 
         private void DrawAutoIkChainOverlay(SKCanvas canvas, float vw, float vh)

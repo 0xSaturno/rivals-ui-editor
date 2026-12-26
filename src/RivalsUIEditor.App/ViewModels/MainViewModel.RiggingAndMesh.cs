@@ -407,8 +407,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsWeightsTool));
         OnPropertyChanged(nameof(IsWeightBrushActive));
         OnPropertyChanged(nameof(IsCreateBoneTool));
-        if (ActiveTool == ViewportTool.CreateBone && !IsRigMode)
-            IsRigMode = true;
+        if (ActiveTool is ViewportTool.CreateBone or ViewportTool.EditMesh)
+            IsRigMode = true; // Edit Mesh can go back to Animate, where dragging a vertex keys a deform
 
         if (ActiveTool is ViewportTool.EditMesh or ViewportTool.Weights)
         {
@@ -424,10 +424,11 @@ public sealed partial class MainViewModel
             var (slot, mesh) = GetSelectedSlotMesh();
             if (slot != null && mesh != null)
             {
-                string boneName = SelectedBone?.Name ?? "root";
                 StatusText = ActiveTool == ViewportTool.EditMesh
-                    ? $"Edit Mesh: '{mesh.Name}' ({mesh.VertexData.WorldVerticesLength / 2} verts) — drag vertices to deform, click any highlighted mesh to switch."
-                    : $"Paint Weights: '{mesh.Name}' → bone '{boneName}' — paint vertices in viewport, click a bone or mesh to switch.";
+                    ? $"Edit Mesh: '{mesh.Name}' ({mesh.VertexData.WorldVerticesLength / 2} verts) — Ctrl+click adds a vertex, Ctrl+drag moves one without bending the picture, Alt+click deletes one."
+                    : $"Paint Weights: '{mesh.Name}' → " + (SelectedBone == null
+                        ? "no bone selected, click one to paint its weights."
+                        : $"bone '{SelectedBone.Name}' — paint vertices in viewport, click a bone or mesh to switch.");
             }
             else
             {
@@ -586,7 +587,7 @@ public sealed partial class MainViewModel
         if (slot == null || mesh == null) return;
 
         var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
-        int hullVerts = MeshEditor.TraceAlphaHull(CurrentDocument.Atlas, mesh, (byte)Math.Clamp(TraceAlphaThreshold, 1, 250), (float)TraceSimplifyEpsilon, 2f);
+        int hullVerts = MeshEditor.TraceAlphaHull(CurrentRigState!, slot, CurrentDocument.Atlas, mesh, (byte)Math.Clamp(TraceAlphaThreshold, 1, 250), (float)TraceSimplifyEpsilon);
         if (hullVerts < 3)
         {
             StatusText = "Auto-Trace could not find an opaque contour for this mesh's region.";
@@ -594,6 +595,7 @@ public sealed partial class MainViewModel
         }
         var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Auto-Trace '{mesh.Name}'", mesh, CurrentDocument.Atlas, before, after));
+        EvaluatePoseAtCurrentTime();
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
         StatusText = $"Auto-Traced '{mesh.Name}' -> {hullVerts} hull vertices, {mesh.Triangles.Length / 3} triangles.";
@@ -605,14 +607,9 @@ public sealed partial class MainViewModel
         if (CurrentDocument == null) return;
         var (slot, mesh) = GetSelectedSlotMesh();
         if (slot == null || mesh == null) return;
-        if (mesh.VertexData.IsWeighted)
-        {
-            StatusText = "Generate Interior requires an unweighted mesh (or reset/unbind before changing vertex count).";
-            return;
-        }
 
         var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
-        int added = MeshEditor.GenerateInteriorVertices(mesh, CurrentDocument.Atlas, InteriorGridDivisions);
+        int added = MeshEditor.GenerateInteriorVertices(CurrentRigState!, slot, mesh, CurrentDocument.Atlas, InteriorGridDivisions);
         if (added == 0)
         {
             StatusText = "No new interior vertices fit inside the hull at this grid spacing.";
@@ -620,6 +617,7 @@ public sealed partial class MainViewModel
         }
         var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Generate Interior ({added} verts)", mesh, CurrentDocument.Atlas, before, after));
+        EvaluatePoseAtCurrentTime();
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
         StatusText = $"Added {added} interior vertices -> {mesh.Triangles.Length / 3} triangles.";
@@ -633,12 +631,13 @@ public sealed partial class MainViewModel
         if (slot == null || mesh == null) return;
 
         var before = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
-        MeshEditor.ResetToQuad(mesh, CurrentDocument.Atlas);
+        MeshEditor.ResetToQuad(CurrentRigState!, slot, mesh);
         var after = MeshEditor.TakeSnapshot(mesh, CurrentDocument);
         UndoStack.PushAlreadyExecuted(new EditMeshCommand($"Reset '{mesh.Name}' to Quad", mesh, CurrentDocument.Atlas, before, after));
+        EvaluatePoseAtCurrentTime();
         SyncMeshAndWeightsInspector();
         ViewportRedrawRequested?.Invoke();
-        StatusText = $"Reset '{mesh.Name}' to a 4-vertex quad.";
+        StatusText = $"Reset '{mesh.Name}' to a 4-vertex rectangle without weights or deform.";
     }
 
     public void HandleMeshEditCommitted(MeshAttachment mesh, MeshSnapshot before, MeshSnapshot after, string description)
