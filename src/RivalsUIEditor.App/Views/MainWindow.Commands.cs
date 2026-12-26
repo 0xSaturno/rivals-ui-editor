@@ -206,6 +206,7 @@ public partial class MainWindow
         Add("Export PNG sequence", "Image", () => OnExportPngSequenceClick(this, click), Rig);
         Add("Export current frame as PNG", "Image", () => OnExportFramePngClick(this, click), Rig);
         Add("Export atlas page as PNG", "Image", () => OnExportTexturePngClick(this, click), Rig);
+        Add("Export atlas page as PNG with region boxes", "Image", () => OnExportAtlasBoxesPngClick(this, click), Rig);
         Add("Export binary .skel", "CodeFile", () => OnExportSkelClick(this, click), Rig);
         Add("Export Spine .json", "CodeFile", () => OnExportSpineJsonClick(this, click), Rig);
         Add("Export raw .atlas text", "CodeFile", () => OnExportAtlasClick(this, click), Rig);

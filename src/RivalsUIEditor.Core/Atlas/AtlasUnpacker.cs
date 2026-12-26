@@ -183,6 +183,29 @@ public static class AtlasUnpacker
         File.WriteAllBytes(filePath, png);
     }
 
+    /// <summary>A copy of the page's picture with a box around every region. The boxes lie just inside the regions; all other pixels stay exact.</summary>
+    public static byte[] DrawRegionBoxes(AtlasPage page)
+    {
+        var (rgba, w, h) = ((byte[])page.RgbaBytes!.Clone(), page.PhysicalWidth, page.PhysicalHeight);
+        float sx = page.DeclaredWidth > 0 ? w / (float)page.DeclaredWidth : 1f, sy = page.DeclaredHeight > 0 ? h / (float)page.DeclaredHeight : 1f;
+        int line = Math.Max(1, Math.Max(w, h) / 1024);
+        ReadOnlySpan<byte> cyan = [0, 210, 255, 255], dark = [0, 0, 0, 255];
+        foreach (var r in page.Regions)
+        {
+            int x0 = Math.Clamp((int)MathF.Round(r.X * sx), 0, w - 1), x1 = Math.Clamp((int)MathF.Round((r.X + r.OccupiedAtlasWidth) * sx), x0 + 1, w);
+            int y0 = Math.Clamp((int)MathF.Round(r.Y * sy), 0, h - 1), y1 = Math.Clamp((int)MathF.Round((r.Y + r.OccupiedAtlasHeight) * sy), y0 + 1, h);
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                {
+                    int edge = Math.Min(Math.Min(x - x0, x1 - 1 - x), Math.Min(y - y0, y1 - 1 - y));
+                    if (edge >= line * 2) { x = x1 - line * 2 - 1; continue; } // skip the inside
+                    // Cyan with a dark line inside it, so one of the two stands out on any art
+                    (edge < line ? cyan : dark).CopyTo(rgba.AsSpan((y * w + x) * 4));
+                }
+        }
+        return rgba;
+    }
+
     /// <summary>Multiplies colours by alpha, as atlases marked <c>pma:true</c> store them.</summary>
     public static void Premultiply(byte[] rgba)
     {

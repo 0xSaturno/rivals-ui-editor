@@ -107,6 +107,7 @@ public partial class MainWindow : KariWindow
         ExportPage.QuickExportPngSequenceRequested += () => OnExportPngSequenceClick(this, new RoutedEventArgs());
         ExportPage.QuickExportFramePngRequested += () => OnExportFramePngClick(this, new RoutedEventArgs());
         ExportPage.QuickExportAtlasPngRequested += () => OnExportTexturePngClick(this, new RoutedEventArgs());
+        ExportPage.QuickExportAtlasBoxesPngRequested += () => OnExportAtlasBoxesPngClick(this, new RoutedEventArgs());
         ExportPage.QuickExportSkelRequested += () => OnExportSkelClick(this, new RoutedEventArgs());
         ExportPage.QuickExportSpineJsonRequested += () => OnExportSpineJsonClick(this, new RoutedEventArgs());
         ExportPage.QuickExportAtlasTextRequested += () => OnExportAtlasClick(this, new RoutedEventArgs());
@@ -1421,20 +1422,24 @@ public partial class MainWindow : KariWindow
     // Export & Sprite Handlers
     // =========================================================================
 
-    private async void OnExportTexturePngClick(object? sender, RoutedEventArgs e)
+    private async void OnExportTexturePngClick(object? sender, RoutedEventArgs e) => await ExportAtlasPngAsync(regionBoxes: false);
+    private async void OnExportAtlasBoxesPngClick(object? sender, RoutedEventArgs e) => await ExportAtlasPngAsync(regionBoxes: true);
+
+    private async Task ExportAtlasPngAsync(bool regionBoxes)
     {
         if (_vm?.SelectedAtlasPage == null) return;
         string suggested = _vm.SelectedAtlasPage.HeaderName;
         if (!suggested.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) suggested += ".png";
+        if (regionBoxes) suggested = suggested[..^4] + "_regions.png"; // never offers to overwrite the clean atlas
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Export Decoded Atlas Texture PNG",
+            Title = regionBoxes ? "Export Atlas PNG with Region Boxes" : "Export Decoded Atlas Texture PNG",
             SuggestedFileName = suggested,
             DefaultExtension = "png",
             FileTypeChoices = new[] { new FilePickerFileType("PNG Image") { Patterns = new[] { "*.png" } } }
         });
         var path = file?.TryGetLocalPath();
-        if (!string.IsNullOrEmpty(path)) _vm.ExportSelectedTexturePng(path);
+        if (!string.IsNullOrEmpty(path)) _vm.ExportSelectedTexturePng(path, regionBoxes);
     }
 
     private async void OnExportFramePngClick(object? sender, RoutedEventArgs e)

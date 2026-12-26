@@ -93,6 +93,7 @@ public partial class ExportPageView : UserControl
     public event Action? QuickExportPngSequenceRequested;
     public event Action? QuickExportFramePngRequested;
     public event Action? QuickExportAtlasPngRequested;
+    public event Action? QuickExportAtlasBoxesPngRequested;
     public event Action? QuickExportSkelRequested;
     public event Action? QuickExportSpineJsonRequested;
     public event Action? QuickExportAtlasTextRequested;
@@ -1339,6 +1340,7 @@ public partial class ExportPageView : UserControl
     private void OnQuickPngSeqClick(object? sender, RoutedEventArgs e) => QuickExportPngSequenceRequested?.Invoke();
     private void OnQuickFramePngClick(object? sender, RoutedEventArgs e) => QuickExportFramePngRequested?.Invoke();
     private void OnQuickAtlasPngClick(object? sender, RoutedEventArgs e) => QuickExportAtlasPngRequested?.Invoke();
+    private void OnQuickAtlasBoxesPngClick(object? sender, RoutedEventArgs e) => QuickExportAtlasBoxesPngRequested?.Invoke();
     private void OnQuickSkelClick(object? sender, RoutedEventArgs e) => QuickExportSkelRequested?.Invoke();
     private void OnQuickSpineJsonClick(object? sender, RoutedEventArgs e) => QuickExportSpineJsonRequested?.Invoke();
     private void OnQuickAtlasTextClick(object? sender, RoutedEventArgs e) => QuickExportAtlasTextRequested?.Invoke();

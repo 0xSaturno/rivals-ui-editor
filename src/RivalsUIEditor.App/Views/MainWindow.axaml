@@ -1588,7 +1588,7 @@
                                                       ShowAllRegions="{Binding ShowAllAtlasRegionBoxes}"
                                                       TextureRevision="{Binding SelectedAtlasPage.TextureRevision}" />
                       </Border>
-                      <Grid ColumnDefinitions="*,6,*">
+                      <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
                         <Button Grid.Column="0" Classes="gridActionBtn" Click="OnReplaceAtlasTextureClick"
                                 ToolTip.Tip="Replace atlas image (or drag &amp; drop onto preview)">
                           <StackPanel Orientation="Horizontal" Spacing="5">
@@ -1600,6 +1600,13 @@
                           <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" Foreground="{DynamicResource KariTextMuted}" />
                             <TextBlock Text="Save Atlas PNG" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Row="2" Grid.ColumnSpan="3" Classes="gridActionBtn" Click="OnExportAtlasBoxesPngClick"
+                                ToolTip.Tip="Save the atlas image with a box around every region, for reference">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Classes="xs" Data="{StaticResource Icon.SafeFrame}" Foreground="{DynamicResource KariTextMuted}" />
+                            <TextBlock Text="Save Atlas PNG with Region Boxes" />
                           </StackPanel>
                         </Button>
                       </Grid>

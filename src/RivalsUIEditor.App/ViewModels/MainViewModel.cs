@@ -1831,14 +1831,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = "All layers visible.";
     }
 
-    public bool ExportSelectedTexturePng(string outputPath)
+    public bool ExportSelectedTexturePng(string outputPath, bool regionBoxes = false)
     {
         var page = SelectedAtlasPage?.Page;
         if (page?.RgbaBytes == null || page.PhysicalWidth <= 0 || page.PhysicalHeight <= 0)
             return false;
 
-        AtlasUnpacker.SavePng(page.RgbaBytes, page.PhysicalWidth, page.PhysicalHeight, outputPath);
-        StatusText = $"Exported texture PNG to {outputPath}";
+        AtlasUnpacker.SavePng(regionBoxes ? AtlasUnpacker.DrawRegionBoxes(page) : page.RgbaBytes, page.PhysicalWidth, page.PhysicalHeight, outputPath);
+        StatusText = $"Exported texture PNG {(regionBoxes ? "with region boxes " : "")}to {outputPath}";
         return true;
     }
 

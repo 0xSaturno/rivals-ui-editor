@@ -763,7 +763,7 @@
                   </Grid>
 
                   <TextBlock Text="Single Raw Files" Classes="fieldLabel" Margin="0,2,0,0" />
-                  <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto">
+                  <Grid ColumnDefinitions="*,6,*" RowDefinitions="Auto,6,Auto,6,Auto">
                     <Button Grid.Row="0" Grid.Column="0" Classes="gridActionBtn" Click="OnQuickAtlasPngClick">
                       <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Classes="xs" Data="{StaticResource Icon.Image}" />
@@ -786,6 +786,12 @@
                       <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Classes="xs" Data="{StaticResource Icon.Save}" />
                         <TextBlock Text="Raw .atlas Text" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="4" Grid.ColumnSpan="3" Classes="gridActionBtn" Click="OnQuickAtlasBoxesPngClick">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Classes="xs" Data="{StaticResource Icon.SafeFrame}" />
+                        <TextBlock Text="Atlas Page PNG with Region Boxes" />
                       </StackPanel>
                     </Button>
                   </Grid>
