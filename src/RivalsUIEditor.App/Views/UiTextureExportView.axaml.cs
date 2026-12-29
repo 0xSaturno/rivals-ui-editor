@@ -68,7 +68,7 @@ public partial class UiTextureExportView : UserControl
             slot.OriginalRgbaBytes, slot.Width, slot.Height,
             Math.Max(1, slot.Columns), Math.Max(1, slot.Rows),
             doc.AnimLengthSeconds,
-            forceSquareCells: doc.Entry.UsesSquareFlipbookCells);
+            forceSquareCells: doc.Entry.UsesSquareFlipbookCells, pixelAspect: slot.PixelAspect);
 
         ExportPreviewControl.SetDisplayOptions(
             showFullSheet: false,

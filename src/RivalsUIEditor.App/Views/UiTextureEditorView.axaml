@@ -46,6 +46,42 @@
                 <TextBlock Text="Widget" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
+            <ToggleButton x:Name="InGameViewToggle"
+                          Classes="studioBtn"
+                          IsVisible="{Binding IsDrawing}"
+                          IsChecked="{Binding ShowInGameView}"
+                          Content="In-Game View"
+                          ToolTip.Tip="Position on the hero page of a 16:9 screen" />
+            <Button x:Name="MasksBtn" Classes="studioBtn" IsVisible="{Binding IsDrawing}" ToolTip.Tip="Outline the art mask or the background mask in the preview">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="studioFlyout">
+                  <StackPanel Spacing="4" Margin="4">
+                    <CheckBox IsChecked="{Binding ShowArtMask}">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Rectangle Width="12" Height="3" Fill="#FF59CC" VerticalAlignment="Center" />
+                        <TextBlock Text="Art Mask" FontSize="11" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding ShowMask}">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Rectangle Width="12" Height="3" Fill="#FFBF33" VerticalAlignment="Center" />
+                        <TextBlock Text="Background Mask" FontSize="11" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </CheckBox>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding MasksLabel}" VerticalAlignment="Center" />
+                <Path Data="M0,0 L4,4 L8,0" Stroke="{DynamicResource KariTextMuted}" StrokeThickness="1.4" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <ToggleButton x:Name="VectorPreviewToggle" IsEnabled="False"
+                          Classes="studioBtn"
+                          IsVisible="{Binding IsDrawing}"
+                          IsChecked="{Binding ShowVectorPreview}"
+                          Content="Vector Preview"
+                          ToolTip.Tip="On: the vector version the game will show&#10;Off: your image before conversion" />
             <ToggleButton Classes="studioBtn"
                           IsChecked="{Binding ShowOriginal}"
                           Content="Before / Original"
@@ -239,8 +275,29 @@
               </StackPanel>
 
               <TextBlock IsVisible="{Binding IsDrawing}"
-                         Text="The game stores this one as vector shapes, so your picture is redrawn with outlines and up to 1024 shaded triangles. Bold shapes come out best. A recolored PNG of the original keeps all its lines."
+                         Text="Images are converted to vector shapes. Bold, simple art works best."
                          FontSize="10.5" Foreground="{DynamicResource KariTextMuted}" TextWrapping="Wrap" />
+
+              <Grid ColumnDefinitions="104,*,Auto,4,Auto" RowDefinitions="Auto,6,Auto" IsVisible="{Binding IsDrawing}">
+                <TextBlock Grid.Row="0" Text="Art Mask" Classes="fieldLabel" ToolTip.Tip="Black and white image. White keeps the art, black hides it." />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="Automatic" IsVisible="{Binding !HasCustomArtMask}" FontSize="10.5" Foreground="{DynamicResource KariTextMuted}" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="Custom" IsVisible="{Binding HasCustomArtMask}" FontSize="10.5" Foreground="{DynamicResource KariAccentText}" VerticalAlignment="Center" />
+                <Button Grid.Row="0" Grid.Column="2" Classes="studioBtn" Click="OnImportArtMaskClick" Padding="7,3" ToolTip.Tip="Black and white image. White keeps the art, black hides it." AutomationProperties.Name="Import art mask">
+                  <TextBlock Text="Import..." FontSize="10.5" />
+                </Button>
+                <Button x:Name="AutomaticArtMaskBtn" Grid.Row="0" Grid.Column="4" Classes="studioBtn" Command="{Binding UseAutomaticArtMaskCommand}" IsEnabled="{Binding HasCustomArtMask}" Padding="7,3" ToolTip.Tip="Go back to the automatic art mask" AutomationProperties.Name="Use the automatic art mask">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Refresh}" />
+                </Button>
+                <TextBlock Grid.Row="2" Text="Background Mask" Classes="fieldLabel" ToolTip.Tip="Black and white image. White is where the game cuts the page background." />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="Automatic" IsVisible="{Binding !HasCustomMask}" FontSize="10.5" Foreground="{DynamicResource KariTextMuted}" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="Custom" IsVisible="{Binding HasCustomMask}" FontSize="10.5" Foreground="{DynamicResource KariAccentText}" VerticalAlignment="Center" />
+                <Button Grid.Row="2" Grid.Column="2" Classes="studioBtn" Click="OnImportMaskClick" Padding="7,3" ToolTip.Tip="Black and white image. White is where the game cuts the page background." AutomationProperties.Name="Import background mask">
+                  <TextBlock Text="Import..." FontSize="10.5" />
+                </Button>
+                <Button x:Name="AutomaticMaskBtn" Grid.Row="2" Grid.Column="4" Classes="studioBtn" Command="{Binding UseAutomaticMaskCommand}" IsEnabled="{Binding HasCustomMask}" Padding="7,3" ToolTip.Tip="Go back to the automatic background mask" AutomationProperties.Name="Use the automatic background mask">
+                  <PathIcon Classes="xs" Data="{StaticResource Icon.Refresh}" />
+                </Button>
+              </Grid>
 
               <Button Classes="gridActionBtn danger" Command="{Binding ResetToOriginalCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="5">
@@ -301,7 +358,7 @@
           </Border>
 
           <!-- 3. PAIRED TEXTURE SLOTS CARD -->
-          <Border Classes="inspectorCard">
+          <Border x:Name="PairedTexturesCard" Classes="inspectorCard" IsVisible="{Binding !IsDrawing}">
             <StackPanel Spacing="6">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" Text="Paired Game Textures" Classes="cardTitle" />

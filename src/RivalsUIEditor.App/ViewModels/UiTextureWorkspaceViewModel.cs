@@ -226,6 +226,13 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     [ObservableProperty] private bool _isStaticBanner;
     [ObservableProperty] private bool _isFlipbook;
     [ObservableProperty] private bool _isDrawing;
+    [ObservableProperty] private bool _showVectorPreview = true;
+    [ObservableProperty] private bool _showInGameView;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MasksLabel))] private bool _showMask;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MasksLabel))] private bool _showArtMask;
+    public string MasksLabel => (ShowArtMask, ShowMask) switch { (true, true) => "Masks: Both", (true, _) => "Masks: Art", (_, true) => "Masks: Background", _ => "Masks: Off" };
+    [ObservableProperty] private bool _hasCustomMask;
+    [ObservableProperty] private bool _hasCustomArtMask;
     [ObservableProperty] private bool _isBusy;
 
     // Framing & Trim Controls (Cols, Rows & AnimLengthSeconds are read-only game metadata)
@@ -720,6 +727,8 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
                 IsStaticBanner = doc.Entry.Kind == UiTextureAssetKind.StaticBanner;
                 IsFlipbook = doc.IsFlipbook;
                 IsDrawing = doc.PrimarySlot?.OriginalDrawing != null;
+                HasCustomMask = doc.PrimarySlot?.SourceMask != null;
+                HasCustomArtMask = doc.PrimarySlot?.SourceArtMask != null;
                 Columns = doc.Columns;
                 Rows = doc.Rows;
                 AnimLengthSeconds = Math.Round(doc.AnimLengthSeconds > 0 ? doc.AnimLengthSeconds : 1.5, 2);
@@ -776,7 +785,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             }
 
             PreviewRefreshRequested?.Invoke();
-            _setStatus($"Loaded {doc.Entry.KindBadge.ToLowerInvariant()} '{doc.Entry.DisplayName}' ({doc.Slots.Count} paired texture slot(s)).");
+            _setStatus($"Loaded {doc.Entry.KindBadge.ToLowerInvariant()} '{doc.Entry.DisplayName}'" + (IsDrawing ? "." : $" ({doc.Slots.Count} paired texture slot(s))."));
         }
         catch (Exception ex)
         {
@@ -824,6 +833,10 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     }
     partial void OnShowGridOverlayChanged(bool value) => PreviewRefreshRequested?.Invoke();
     partial void OnShowOriginalChanged(bool value) => PreviewRefreshRequested?.Invoke();
+    partial void OnShowVectorPreviewChanged(bool value) => PreviewRefreshRequested?.Invoke();
+    partial void OnShowInGameViewChanged(bool value) => PreviewRefreshRequested?.Invoke();
+    partial void OnShowMaskChanged(bool value) => PreviewRefreshRequested?.Invoke();
+    partial void OnShowArtMaskChanged(bool value) => PreviewRefreshRequested?.Invoke();
     partial void OnIsPlayingChanged(bool value) => PreviewRefreshRequested?.Invoke();
 
     partial void OnPlaybackTimeChanged(double value)
@@ -1106,7 +1119,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             slot.AutoGenerateFromPrimary = false;
             SelectedSlotRow.AutoGenerateFromPrimary = false;
             slot.EditedRgbaBytes = SpriteSheetCompositor.RenderFittedRgba(
-                img.RgbaBytes, img.Width, img.Height, slot.Width, slot.Height, (ImageFitMode)FitModeIndex, (float)Zoom, (float)PanX, (float)PanY);
+                img.RgbaBytes, img.Width, img.Height, slot.Width, slot.Height, (ImageFitMode)FitModeIndex, (float)Zoom, (float)PanX, (float)PanY, slot.PixelAspect);
             SelectedSlotRow.RefreshStatus();
             ShowOriginal = false;
             PreviewRefreshRequested?.Invoke();
@@ -1119,12 +1132,49 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         }
     }
 
+    public void ImportMask(string filePath, bool forArt)
+    {
+        if (ActiveDocument?.PrimarySlot is not { OriginalDrawing: not null } slot) return;
+        try
+        {
+            var mask = SpriteSheetCompositor.LoadImageFile(filePath);
+            if (!Enumerable.Range(0, mask.RgbaBytes.Length / 4).Any(i => mask.RgbaBytes[i * 4 + 3] > 128 && mask.RgbaBytes[i * 4] + mask.RgbaBytes[i * 4 + 1] + mask.RgbaBytes[i * 4 + 2] > 384))
+                throw new InvalidDataException("The mask has no white area.");
+            if (forArt) (slot.SourceArtMask, HasCustomArtMask, ShowArtMask) = (mask, true, true);
+            else (slot.SourceMask, HasCustomMask, ShowMask) = (mask, true, true);
+            ShowOriginal = false;
+            RecomposeAndRefresh();
+            _showToast("MASK IMPORTED", $"Applied '{Path.GetFileName(filePath)}'", ToastKind.Success, 1800);
+        }
+        catch (Exception ex)
+        {
+            _showToast("MASK FAILED", ex.Message, ToastKind.Warning, 3000);
+        }
+    }
+
+    [RelayCommand]
+    public void UseAutomaticMask()
+    {
+        if (ActiveDocument?.PrimarySlot is not { } slot) return;
+        (slot.SourceMask, HasCustomMask) = (null, false);
+        RecomposeAndRefresh();
+    }
+
+    [RelayCommand]
+    public void UseAutomaticArtMask()
+    {
+        if (ActiveDocument?.PrimarySlot is not { } slot) return;
+        (slot.SourceArtMask, HasCustomArtMask) = (null, false);
+        RecomposeAndRefresh();
+    }
+
     [RelayCommand]
     public void ResetToOriginal()
     {
         if (ActiveDocument == null) return;
         foreach (var s in ActiveDocument.Slots)
-            s.EditedRgbaBytes = null;
+            (s.EditedRgbaBytes, s.SourceMask, s.MaskRgbaBytes, s.SourceArtMask) = (null, null, null, null);
+        HasCustomMask = HasCustomArtMask = false;
 
         _suppressRecompose = true;
         try
@@ -1169,7 +1219,11 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     {
         var slot = SelectedSlotRow?.Slot ?? ActiveDocument?.PrimarySlot;
         if (slot?.ActiveRgbaBytes == null) return;
-        AtlasUnpacker.SavePng(slot.ActiveRgbaBytes, slot.Width, slot.Height, outputPath);
+        // In the shape the game shows, which an import turns back
+        int width = (int)MathF.Round(slot.Width * slot.PixelAspect);
+        byte[] picture = width == slot.Width ? slot.ActiveRgbaBytes
+            : SpriteSheetCompositor.RenderFittedRgba(slot.ActiveRgbaBytes, slot.Width, slot.Height, width, slot.Height, ImageFitMode.Stretch);
+        AtlasUnpacker.SavePng(picture, width, slot.Height, outputPath);
         _showToast("SAVED PNG", $"Saved {Path.GetFileName(outputPath)}", ToastKind.Success, 1800);
     }
 
@@ -1254,9 +1308,18 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             else if (ActiveDocument.SourceStaticImage != null)
             {
                 var src = ActiveDocument.SourceStaticImage;
-                slot.EditedRgbaBytes = SpriteSheetCompositor.RenderFittedRgba(
-                    src.RgbaBytes, src.Width, src.Height, slot.Width, slot.Height,
-                    ActiveDocument.FitMode, ActiveDocument.Zoom, ActiveDocument.PanX, ActiveDocument.PanY);
+                byte[] Framed(SpriteSheetFrame from, float pixelAspect) => SpriteSheetCompositor.RenderFittedRgba(
+                    from.RgbaBytes, from.Width, from.Height, slot.Width, slot.Height,
+                    ActiveDocument.FitMode, ActiveDocument.Zoom, ActiveDocument.PanX, ActiveDocument.PanY, pixelAspect);
+
+                slot.MaskRgbaBytes = slot.SourceMask == null ? null : Framed(slot.SourceMask, slot.PixelAspect);
+                bool gameArt = slot.OriginalDrawing != null && ReferenceEquals(src.RgbaBytes, slot.OriginalRgbaBytes); // already in the texture's own shape
+                if (gameArt && ActiveDocument is { Zoom: 1f, PanX: 0f, PanY: 0f })
+                    slot.EditedRgbaBytes = slot.SourceMask == null && slot.SourceArtMask == null ? null : src.RgbaBytes;
+                else
+                    slot.EditedRgbaBytes = Framed(src, gameArt ? 1f : slot.PixelAspect);
+                if (slot.SourceArtMask != null)
+                    slot.EditedRgbaBytes = VectorSilhouette.CutTo(slot.EditedRgbaBytes!, Framed(slot.SourceArtMask, slot.PixelAspect));
             }
         }
 
@@ -1273,21 +1336,24 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     private async Task ConvertToDrawingAsync(UiTextureSlotInfo slot)
     {
         if (slot.OriginalDrawing is not { } original || slot.EditedRgbaBytes is not { } picture || slot.EditedDrawing != null) return;
+        byte[]? mask = slot.MaskRgbaBytes;
+        bool Changed() => slot.EditedRgbaBytes != picture || slot.MaskRgbaBytes != mask;
         try
         {
             await Task.Delay(200);
-            if (slot.EditedRgbaBytes != picture) return;
+            if (Changed()) return;
             _setStatus("Converting the picture to vector shapes...");
             var (drawing, drawn) = await Task.Run(() =>
             {
-                byte[] data = VectorSilhouette.Encode(picture, slot.Width, original);
+                byte[] data = VectorSilhouette.Encode(picture, slot.Width, original, mask);
                 return (data, VectorSilhouette.Render(data, slot.Width));
             });
-            if (slot.EditedRgbaBytes != picture) return;
+            if (Changed()) return;
             slot.EditedRgbaBytes = drawn;
             slot.EditedDrawing = drawing;
+            slot.PictureBeforeDrawing = picture;
             PreviewRefreshRequested?.Invoke();
-            _setStatus("Converted to vector shapes. The preview shows what the game will draw.");
+            _setStatus("Converted to vector shapes. Vector Preview shows what the game will draw.");
         }
         catch (Exception ex)
         {
@@ -1305,7 +1371,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         int displayRows = ActiveDisplayRows;
         AssetSubtitle = ActiveDocument.IsFlipbook
             ? $"ID {ActiveDocument.Entry.Id} · {dims} · {displayCols}×{displayRows} ({displayCols * displayRows} frames)"
-            : $"ID {ActiveDocument.Entry.Id} · {dims} · {ActiveDocument.Slots.Count} paired texture(s)";
+            : $"ID {ActiveDocument.Entry.Id} · {dims}" + (IsDrawing ? "" : $" · {ActiveDocument.Slots.Count} paired texture(s)");
     }
 
     private static Bitmap CreateAvaloniaBitmap(byte[] rgba, int width, int height)

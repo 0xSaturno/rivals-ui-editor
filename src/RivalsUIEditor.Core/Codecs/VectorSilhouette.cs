@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using SkiaSharp;
 
 namespace RivalsUIEditor.Core.Codecs;
 
@@ -59,6 +60,84 @@ public static partial class VectorSilhouette
 
     /// <summary>Draws the hero art as straight-alpha RGBA, as the hero page shows it.</summary>
     public static byte[] Render(byte[] data, int size) => Render(Unpack(data), size);
+
+    /// <summary>The picture where the mask is white, and nothing where it is black. What was see-through stays so.</summary>
+    public static byte[] CutTo(byte[] rgba, byte[] mask)
+    {
+        var result = (byte[])rgba.Clone();
+        for (int i = 0; i < result.Length; i += 4)
+            result[i + 3] = ToByte((mask[i] + mask[i + 1] + mask[i + 2]) / 765f * mask[i + 3] / 255f * rgba[i + 3] / 255f);
+        return result;
+    }
+
+    /// <summary>The picture with the masks of <paramref name="data"/> on it: a yellow line and a tint behind the art for the background cutout, a pink line for the art. Only for the preview.</summary>
+    public static byte[] WithMasksShown(byte[] rgba, int size, byte[] data, bool background, bool art)
+    {
+        Vector3 yellow = new(1f, 0.75f, 0.2f), pink = new(1f, 0.35f, 0.8f);
+        var t = Unpack(data);
+        var result = new byte[rgba.Length];
+        Parallel.For(0, size, y =>
+        {
+            for (int x = 0; x < size; x++)
+            {
+                var p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
+                int cx = (int)(p.X * Cells), cy = (int)(p.Y * Cells), o = (y * size + x) * 4;
+                float Inside(Vector4 outline, float soft) => Cover(t, outline.X, outline.Y, p, CornerOf(cx, cy), soft / size);
+                var color = new Vector3(rgba[o], rgba[o + 1], rgba[o + 2]) / 255f;
+                float alpha = rgba[o + 3] / 255f;
+
+                void Line(Vector4 outline, Vector3 ink)
+                {
+                    float away = MathF.Abs(Inside(outline, 12f) - 0.5f) * 12f;
+                    float line = 1f - Math.Clamp(away - 1.5f, 0f, 1f), rim = 1f - Math.Clamp(away - 3.5f, 0f, 1f);
+                    color = Vector3.Lerp(Vector3.Lerp(color, Vector3.Zero, rim), ink, line); // dark on both sides, so it shows on any art
+                    alpha = MathF.Max(alpha, rim);
+                }
+
+                if (background)
+                {
+                    var mask = t[cy * 128 + cx + CellMasks];
+                    float tint = Inside(mask, 1f) * 0.35f * (1f - alpha), sum = alpha + tint;
+                    if (sum > 0f) color = (color * alpha + yellow * tint) / sum;
+                    alpha = sum;
+                    Line(mask, yellow);
+                }
+                if (art) Line(t[cy * 128 + cx + CellArt], pink);
+                (result[o], result[o + 1], result[o + 2], result[o + 3]) = (ToByte(color.X), ToByte(color.Y), ToByte(color.Z), ToByte(alpha));
+            }
+        });
+        return result;
+    }
+
+    public const int ScreenWidth = 1920, ScreenHeight = 1080;
+
+    // CustomTextureSize and TexUVParams of MI_Herodetail_Character_Common
+    private const float TextureAspect = 2980f / 2400f, ScaleX = 0.9f, ScaleY = 0.93f, OffsetX = -0.226f, OffsetY = -0.027f;
+
+    /// <summary>The game draws the square data this much wider than high, about 1.28.</summary>
+    public const float Aspect = TextureAspect / ScaleX * ScaleY;
+
+    /// <summary>
+    /// A square picture of the drawing as the hero page shows it on a 16:9 screen: on the right and cut off at the edges, placed the way the shader does.
+    /// </summary>
+    public static byte[] OnHeroPage(byte[] rgba, int size)
+    {
+        float height = ScreenHeight / ScaleY, width = height * Aspect;
+        float left = ScreenWidth / 2f - (0.5f + OffsetX) * width, top = ScreenHeight / 2f - (0.5f + OffsetY) * height;
+
+        using var picture = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        Marshal.Copy(rgba, 0, picture.GetPixels(), size * size * 4);
+        using var screen = new SKBitmap(new SKImageInfo(ScreenWidth, ScreenHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        using (var canvas = new SKCanvas(screen))
+        using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawBitmap(picture, SKRect.Create(left, top, width, height), paint);
+        }
+        var result = new byte[ScreenWidth * ScreenHeight * 4];
+        Marshal.Copy(screen.GetPixels(), result, 0, result.Length);
+        return result;
+    }
 
     private static byte[] Render(Vector4[] t, int size)
     {

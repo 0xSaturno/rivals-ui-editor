@@ -342,7 +342,7 @@ public static class AssetExporter
 
                 byte[]? drawing = slot.OriginalDrawing == null || !slot.IsModified
                     ? slot.OriginalDrawing
-                    : slot.EditedDrawing ?? VectorSilhouette.Encode(rgba, slot.Width, slot.OriginalDrawing);
+                    : slot.EditedDrawing ?? VectorSilhouette.Encode(rgba, slot.Width, slot.OriginalDrawing, slot.MaskRgbaBytes);
                 string? error = ReplaceTexture(context, usmap, texPkgId.Value, rgba, slot.Width, slot.Height,
                     origTexPath, outTexPath, options.TextureQuality, drawing);
                 if (error != null)

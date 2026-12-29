@@ -48,7 +48,7 @@ public sealed class UiTextureSlotInfo
     public byte[]? EditedRgbaBytes
     {
         get => _editedRgbaBytes;
-        set => (_editedRgbaBytes, EditedDrawing) = (value, null);
+        set => (_editedRgbaBytes, EditedDrawing, PictureBeforeDrawing) = (value, null, null);
     }
     private byte[]? _editedRgbaBytes;
     [JsonIgnore] public byte[]? ActiveRgbaBytes => EditedRgbaBytes ?? OriginalRgbaBytes;
@@ -56,8 +56,17 @@ public sealed class UiTextureSlotInfo
 
     /// <summary>The texture's own data when it is a vector drawing (see <see cref="Codecs.VectorSilhouette"/>). The picture above is drawn from it.</summary>
     [JsonIgnore] public byte[]? OriginalDrawing { get; set; }
+    /// <summary>How many times wider than high the game shows a pixel of this texture.</summary>
+    [JsonIgnore] public float PixelAspect => OriginalDrawing != null ? Codecs.VectorSilhouette.Aspect : 1f;
     /// <summary>The edited picture as a vector drawing, null until it is converted. A new picture drops it.</summary>
     [JsonIgnore] public byte[]? EditedDrawing { get; set; }
+    /// <summary>The user's own background cutout for a vector drawing, as imported and as framed for the texture. Null for the automatic one.</summary>
+    [JsonIgnore] public SpriteSheetFrame? SourceMask { get; set; }
+    [JsonIgnore] public byte[]? MaskRgbaBytes { get; set; }
+    /// <summary>The user's own shape for the art of a vector drawing. Null to use the picture's own transparency.</summary>
+    [JsonIgnore] public SpriteSheetFrame? SourceArtMask { get; set; }
+    /// <summary>The edited picture as it was before the conversion, to compare with. Never exported.</summary>
+    [JsonIgnore] public byte[]? PictureBeforeDrawing { get; set; }
 }
 
 public sealed class UiTextureCatalogEntry

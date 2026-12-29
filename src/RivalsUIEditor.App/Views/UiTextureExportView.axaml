@@ -157,8 +157,9 @@
                       Padding="10,0"
                       IsVisible="{Binding HasLastExportedDirectory}"
                       Click="OnOpenOutputFolderClick"
+                      AutomationProperties.Name="Open exported folder"
                       ToolTip.Tip="Open exported folder in File Explorer">
-                <PathIcon Classes="sm" Data="{StaticResource Icon.FolderOpen}" Foreground="{DynamicResource KariTextMuted}" />
+                <PathIcon Classes="sm" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariTextMuted}" />
               </Button>
             </Grid>
           </StackPanel>
@@ -212,7 +213,7 @@
             </Border>
 
             <!-- 2. PAIRED TEXTURE SLOTS -->
-            <Border Classes="inspectorCard">
+            <Border Classes="inspectorCard" IsVisible="{Binding !IsDrawing}">
               <StackPanel Spacing="6">
                 <TextBlock Text="Included Texture Slots" Classes="cardTitle" />
                 <ListBox Classes="inspectorList"

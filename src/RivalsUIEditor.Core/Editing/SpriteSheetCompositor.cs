@@ -52,7 +52,8 @@ public static class SpriteSheetCompositor
         ImageFitMode fitMode,
         float zoom = 1f,
         float panX = 0f,
-        float panY = 0f)
+        float panY = 0f,
+        float pixelAspect = 1f)
     {
         dstW = Math.Max(1, dstW);
         dstH = Math.Max(1, dstH);
@@ -61,7 +62,7 @@ public static class SpriteSheetCompositor
         using var canvas = new SKCanvas(dstBmp);
         canvas.Clear(SKColors.Transparent);
 
-        DrawFittedToCanvas(canvas, srcRgba, srcW, srcH, new SKRect(0, 0, dstW, dstH), fitMode, zoom, panX, panY);
+        DrawFittedToCanvas(canvas, srcRgba, srcW, srcH, new SKRect(0, 0, dstW, dstH), fitMode, zoom, panX, panY, pixelAspect);
 
         var outBytes = new byte[dstW * dstH * 4];
         Marshal.Copy(dstBmp.GetPixels(), outBytes, 0, outBytes.Length);
@@ -221,7 +222,8 @@ public static class SpriteSheetCompositor
         ImageFitMode fitMode,
         float zoom,
         float panX,
-        float panY)
+        float panY,
+        float pixelAspect = 1f)
     {
         if (srcW <= 0 || srcH <= 0 || srcRgba.Length < srcW * srcH * 4) return;
 
@@ -244,10 +246,11 @@ public static class SpriteSheetCompositor
         }
         else
         {
-            float sx = dstRect.Width / srcW;
+            float shownW = srcW / pixelAspect; // narrower here, so it has its own shape again where the game widens it
+            float sx = dstRect.Width / shownW;
             float sy = dstRect.Height / srcH;
             float scale = (fitMode == ImageFitMode.FillAndCrop ? MathF.Max(sx, sy) : MathF.Min(sx, sy)) * z;
-            float w = srcW * scale;
+            float w = shownW * scale;
             float h = srcH * scale;
             float cx = dstRect.MidX + panX * dstRect.Width * 0.5f;
             float cy = dstRect.MidY + panY * dstRect.Height * 0.5f;

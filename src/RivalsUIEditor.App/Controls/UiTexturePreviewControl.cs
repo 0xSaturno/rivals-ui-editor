@@ -34,6 +34,7 @@ public sealed class UiTexturePreviewControl : Control
     private int _rows = 1;
     private float _animLength = 1.5f;
     private bool _forceSquareCells = true;
+    private float _pixelAspect = 1f;
     private bool _showFullSheet;
     private bool _showGridOverlay = true;
     private bool _showOriginal;
@@ -76,8 +77,9 @@ public sealed class UiTexturePreviewControl : Control
         byte[]? activeRgba, int width, int height,
         byte[]? originalRgba, int origWidth, int origHeight,
         int cols, int rows, float animLengthSeconds,
-        bool forceSquareCells = true)
+        bool forceSquareCells = true, float pixelAspect = 1f)
     {
+        _pixelAspect = pixelAspect;
         _rgba = activeRgba;
         _width = width;
         _height = height;
@@ -202,7 +204,7 @@ public sealed class UiTexturePreviewControl : Control
         context.Custom(new PreviewDrawOp(
             bounds, rgba, w, h,
             _cols, _rows, _currentFrame,
-            _showFullSheet, _showGridOverlay, _showOriginal, _forceSquareCells,
+            _showFullSheet, _showGridOverlay, _showOriginal, _forceSquareCells, _pixelAspect,
             activeWidgetState, _widgetCommonAssets));
     }
 
@@ -219,13 +221,14 @@ public sealed class UiTexturePreviewControl : Control
         private readonly bool _showGridOverlay;
         private readonly bool _showOriginal;
         private readonly bool _forceSquareCells;
+        private readonly float _pixelAspect;
         private readonly NameplateWidgetState? _widgetState;
         private readonly NameplateWidgetCommonAssets? _widgetCommonAssets;
 
         public PreviewDrawOp(
             Rect bounds, byte[]? rgba, int w, int h,
             int cols, int rows, int frame,
-            bool showFullSheet, bool showGridOverlay, bool showOriginal, bool forceSquareCells,
+            bool showFullSheet, bool showGridOverlay, bool showOriginal, bool forceSquareCells, float pixelAspect,
             NameplateWidgetState? widgetState,
             NameplateWidgetCommonAssets? widgetCommonAssets)
         {
@@ -240,6 +243,7 @@ public sealed class UiTexturePreviewControl : Control
             _showGridOverlay = showGridOverlay;
             _showOriginal = showOriginal;
             _forceSquareCells = forceSquareCells;
+            _pixelAspect = pixelAspect;
             _widgetState = widgetState;
             _widgetCommonAssets = widgetCommonAssets;
         }
@@ -322,8 +326,9 @@ public sealed class UiTexturePreviewControl : Control
             }
             else
             {
-                float scale = MathF.Min(availW / srcRect.Width, availH / srcRect.Height);
-                drawW = srcRect.Width * scale;
+                float shownW = srcRect.Width * _pixelAspect;
+                float scale = MathF.Min(availW / shownW, availH / srcRect.Height);
+                drawW = shownW * scale;
                 drawH = srcRect.Height * scale;
             }
             var dstRect = new SKRect(

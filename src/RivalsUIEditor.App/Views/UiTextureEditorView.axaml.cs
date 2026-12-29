@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Kari.UI.Controls;
 using RivalsUIEditor.App.ViewModels;
 using RivalsUIEditor.Core.Atlas;
+using RivalsUIEditor.Core.Codecs;
 using RivalsUIEditor.Core.Editing;
 
 namespace RivalsUIEditor.App.Views;
@@ -72,12 +73,29 @@ public partial class UiTextureEditorView : UserControl
             return;
         }
 
+        var (picture, original, width, height) = (slot.ActiveRgbaBytes, slot.OriginalRgbaBytes, slot.Width, slot.Height);
+        if (!_vm.ShowVectorPreview) picture = slot.PictureBeforeDrawing ?? picture;
+        if ((_vm.ShowMask || _vm.ShowArtMask) && slot.OriginalDrawing != null)
+        {
+            if (_vm.ShowOriginal) original = original == null ? null : VectorSilhouette.WithMasksShown(original, width, slot.OriginalDrawing, _vm.ShowMask, _vm.ShowArtMask);
+            else picture = picture == null ? null : VectorSilhouette.WithMasksShown(picture, width, slot.EditedDrawing ?? slot.OriginalDrawing, _vm.ShowMask, _vm.ShowArtMask);
+        }
+        float pixelAspect = slot.PixelAspect;
+        if (_vm.ShowInGameView && slot.OriginalDrawing != null)
+        {
+            // Only the picture on show is needed
+            if (_vm.ShowOriginal) original = original == null ? null : VectorSilhouette.OnHeroPage(original, width);
+            else picture = picture == null ? null : VectorSilhouette.OnHeroPage(picture, width);
+            (width, height, pixelAspect) = (VectorSilhouette.ScreenWidth, VectorSilhouette.ScreenHeight, 1f);
+        }
+
         PreviewControl.SetTexture(
-            slot.ActiveRgbaBytes, slot.Width, slot.Height,
-            slot.OriginalRgbaBytes, slot.Width, slot.Height,
+            picture, width, height,
+            original, width, height,
             Math.Max(1, slot.Columns), Math.Max(1, slot.Rows),
             doc.AnimLengthSeconds,
-            forceSquareCells: doc.Entry.UsesSquareFlipbookCells);
+            forceSquareCells: doc.Entry.UsesSquareFlipbookCells, pixelAspect: pixelAspect);
+        VectorPreviewToggle.IsEnabled = slot.PictureBeforeDrawing != null && !_vm.ShowOriginal;
 
         PreviewControl.SetDisplayOptions(
             _vm.ShowFullSheet,
@@ -270,6 +288,27 @@ public partial class UiTextureEditorView : UserControl
         string? path = picked.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrEmpty(path))
             _vm.ReplaceSelectedSlotImage(path);
+    }
+
+    private void OnImportMaskClick(object? sender, RoutedEventArgs e) => PickMask(forArt: false);
+
+    private void OnImportArtMaskClick(object? sender, RoutedEventArgs e) => PickMask(forArt: true);
+
+    private async void PickMask(bool forArt)
+    {
+        if (_vm == null || TopLevel.GetTopLevel(this) is not { } top) return;
+        var picked = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = forArt ? "Import Art Mask" : "Import Background Mask",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Image Files") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp" } }
+            ]
+        });
+
+        string? path = picked.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrEmpty(path)) _vm.ImportMask(path, forArt);
     }
 
     private async void OnSavePngClick(object? sender, RoutedEventArgs e)

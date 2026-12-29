@@ -199,8 +199,6 @@ public partial class ExportPageView : UserControl
             _selectedTarget = null;
             _lastOutputDir = null;
             OpenFolderBtn.IsVisible = false;
-            StatusOutputText.IsVisible = false;
-            StatusOutputText.Text = string.Empty;
 
             if (!string.IsNullOrWhiteSpace(vm.Settings.LastExportDirectory))
             {
@@ -218,6 +216,8 @@ public partial class ExportPageView : UserControl
             SetFormatMode(PaksSource != null);
             SetMonitorMode(gifBakeMode: false);
         }
+
+        ShowReadyStatus();
 
         // Sync Time Range & Work Area immediately
         SyncWorkAreaSummary(expandIfCustom: true);
@@ -702,6 +702,25 @@ public partial class ExportPageView : UserControl
         UAssetOptionsExpander.IsVisible = isUAsset;
 
         ExportBtnLabel.Text = isUAsset ? "Export UAssets" : "Export Spine";
+        ShowReadyStatus();
+    }
+
+    private void OnIncludedFilesChanged(object? sender, RoutedEventArgs e) => ShowReadyStatus();
+
+    /// <summary>Says what the export button will write. Leaves the messages of a running export alone.</summary>
+    private void ShowReadyStatus()
+    {
+        if (!_initialized || _boundDoc == null || ExportProgress.IsVisible) return;
+        int pages = _boundDoc.Atlas?.Pages.Count ?? 0;
+        // Clips are packed into the atlas during the export, which can change the number of textures
+        string textures = HasMediaClips ? "textures" : pages == 1 ? "1 texture" : $"{pages} textures";
+        var parts = new List<string>();
+        if (!_isUAssetFormat || IncludeSkelCheck.IsChecked == true) parts.Add("skeleton");
+        if (!_isUAssetFormat || IncludeAtlasCheck.IsChecked == true) parts.Add("atlas");
+        if (!_isUAssetFormat || IncludeTexCheck.IsChecked == true) parts.Add(textures);
+        StatusOutputText.Text = parts.Count == 0 ? "Nothing to export. Pick at least one file type under Package Files."
+            : $"Ready to export {string.Join(", ", parts)}.";
+        StatusOutputText.IsVisible = true;
     }
 
     private void SetOutputDirProgrammatically(string path)

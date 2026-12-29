@@ -433,28 +433,15 @@
             <StackPanel Spacing="8">
               <ProgressBar x:Name="ExportProgress" IsIndeterminate="True" Height="4" IsVisible="False" />
               <TextBlock x:Name="StatusOutputText"
-                         IsVisible="False"
-                         FontSize="11" Foreground="{DynamicResource KariTextSecondary}" TextWrapping="Wrap" />
+                         FontSize="11" Foreground="{DynamicResource KariTextMuted}" TextWrapping="Wrap" />
 
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button x:Name="OpenFolderBtn"
-                        Grid.Column="0"
-                        Classes="studioBtn"
-                        IsVisible="False"
-                        Click="OnOpenFolderClick"
-                        Padding="10,7" CornerRadius="6"
-                        VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal" Spacing="5">
-                    <PathIcon Classes="sm" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariAccent}" />
-                    <TextBlock Text="Open Folder" FontSize="11.5" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-
+              <Grid ColumnDefinitions="*,Auto">
                 <Button x:Name="ExportBtn"
-                        Grid.Column="2"
+                        Grid.Column="0"
                         Classes="exportHeroBtn"
-                        Click="OnExportClick"
-                        MinWidth="154">
+                        HorizontalAlignment="Stretch"
+                        Height="36"
+                        Click="OnExportClick">
                   <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                     <kari:KariSpinner x:Name="ExportBtnSpinner" Width="14" Height="14" StrokeThickness="1.2"
                                       Foreground="White" PlanetBrush="#CCFFFFFF" TrackBrush="#44FFFFFF"
@@ -462,6 +449,16 @@
                     <PathIcon x:Name="ExportBtnIcon" Classes="sm" Data="{StaticResource Icon.Export}" Foreground="White" />
                     <TextBlock x:Name="ExportBtnLabel" Text="Export UAssets" FontSize="12.5" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
                   </StackPanel>
+                </Button>
+                <Button x:Name="OpenFolderBtn"
+                        Grid.Column="1"
+                        Classes="studioBtn"
+                        IsVisible="False"
+                        Click="OnOpenFolderClick"
+                        Height="36" Padding="10,0" Margin="8,0,0,0"
+                        AutomationProperties.Name="Open exported folder"
+                        ToolTip.Tip="Open exported folder in File Explorer">
+                  <PathIcon Classes="sm" Data="{StaticResource Icon.OpenFile}" Foreground="{DynamicResource KariTextMuted}" />
                 </Button>
               </Grid>
             </StackPanel>
@@ -600,9 +597,9 @@
 
                 <StackPanel Spacing="9" Margin="0,8,0,0">
                   <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,6,Auto">
-                    <CheckBox x:Name="IncludeSkelCheck" Grid.Row="0" Grid.Column="0" Content="Spine Skeleton (.uasset)" IsChecked="True" />
-                    <CheckBox x:Name="IncludeAtlasCheck" Grid.Row="0" Grid.Column="2" Content="Spine Atlas (.uasset)" IsChecked="True" />
-                    <CheckBox x:Name="IncludeTexCheck" Grid.Row="2" Grid.Column="0" Content="Texture2D Pages" IsChecked="True" />
+                    <CheckBox x:Name="IncludeSkelCheck" Grid.Row="0" Grid.Column="0" Content="Spine Skeleton (.uasset)" IsChecked="True" IsCheckedChanged="OnIncludedFilesChanged" />
+                    <CheckBox x:Name="IncludeAtlasCheck" Grid.Row="0" Grid.Column="2" Content="Spine Atlas (.uasset)" IsChecked="True" IsCheckedChanged="OnIncludedFilesChanged" />
+                    <CheckBox x:Name="IncludeTexCheck" Grid.Row="2" Grid.Column="0" Content="Texture2D Pages" IsChecked="True" IsCheckedChanged="OnIncludedFilesChanged" />
                     <CheckBox x:Name="PreserveHierarchyCheck" Grid.Row="2" Grid.Column="2" Content="Game/Content/ tree" IsChecked="True" />
                   </Grid>
                 </StackPanel>

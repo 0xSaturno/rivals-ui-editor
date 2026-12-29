@@ -19,10 +19,20 @@ public static partial class VectorSilhouette
     /// <summary>
     /// Redraws a square picture in the game's format. A picture with the shape of <paramref name="original"/> keeps its outlines, highlights and
     /// crease lines and only gets new shading. For anything else they are traced from the picture. The closer result wins.
+    /// The background cutout comes from <paramref name="mask"/> when there is one: a picture of the same size, white where the game cuts.
     /// </summary>
-    public static byte[] Encode(byte[] rgba, int size, byte[] original)
+    public static byte[] Encode(byte[] rgba, int size, byte[] original, byte[]? mask = null)
+    {
+        byte[] drawing = Encode(rgba, size, original);
+        return mask == null ? drawing : WithMask(drawing, mask, size);
+    }
+
+    private static byte[] Encode(byte[] rgba, int size, byte[] original)
     {
         if (size < 16 || rgba.Length != size * size * 4) throw new ArgumentException("The picture has to be a square RGBA image.", nameof(rgba));
+        var before = Render(original, size);
+        if (rgba.AsSpan().SequenceEqual(before)) return original;
+
         var picture = new Vector4[size * size];
         for (int i = 0; i < picture.Length; i++)
             picture[i] = new Vector4(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]) / 255f;
@@ -34,7 +44,6 @@ public static partial class VectorSilhouette
             new(new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 1))
         });
 
-        var before = Render(original, size);
         long moved = 0;
         for (int i = 3; i < rgba.Length; i += 4) moved += Math.Abs(rgba[i] - before[i]);
         if (moved > 255L * size * size / 20) return Pack(traced); // another shape
@@ -48,6 +57,47 @@ public static partial class VectorSilhouette
             return new Patch(a, b, c);
         }).ToList());
         return Pack(Difference(recolored, rgba, size) <= Difference(traced, rgba, size) ? recolored : traced);
+    }
+
+    /// <summary>Swaps the background cutout. The art keeps its edges as they are, and the mask gets as many corners as there is room left for.</summary>
+    private static byte[] WithMask(byte[] drawing, byte[] mask, int size)
+    {
+        if (mask.Length != size * size * 4) throw new ArgumentException("The mask has to be as big as the picture.", nameof(mask));
+        var field = new float[size * size];
+        for (int i = 0; i < field.Length; i++)
+            field[i] = (mask[i * 4] + mask[i * 4 + 1] + mask[i * 4 + 2]) / 765f * mask[i * 4 + 3] / 255f - 0.5f;
+
+        var t = Unpack(drawing);
+        var old = t.AsSpan(Edges, MostEdges).ToArray();
+        var art = new List<Vector4>();
+        var moved = new Dictionary<(int First, int Count), int>(); // outlines may use the same edges, which stay shared
+        for (int cell = 0; cell < Cells * Cells; cell++)
+        {
+            Vector4 masks = t[CellAt(cell) + CellMasks], shapes = t[CellAt(cell) + CellArt];
+            foreach (var (first, count) in new[] { (Int(masks.Z), Int(masks.W) >> 1), (Int(shapes.X), Int(shapes.Y) >> 1), (Int(shapes.Z), Int(shapes.W) >> 1) })
+                if (moved.TryAdd((first, count), art.Count)) art.AddRange(old.AsSpan(first, count));
+        }
+
+        var rings = Contours(field, size);
+        float step = 0.35f * size / 1024f;
+        var edges = EdgesOf(rings, step, size);
+        bool any = edges.Count > 0;
+        while (Room(edges) + art.Count > MostEdges) edges = EdgesOf(rings, step *= 1.3f, size);
+        if (any && edges.Count == 0) throw new InvalidOperationException("The mask or the art is too detailed. Use a simpler mask.");
+
+        Array.Clear(t, Edges, MostEdges);
+        art.CopyTo(t, Edges);
+        int used = art.Count;
+        var maskCells = WriteOutline(t, edges, ref used);
+        for (int cell = 0; cell < Cells * Cells; cell++)
+        {
+            float Moved(float first, float count) => moved[(Int(first), Int(count) >> 1)];
+            int at = CellAt(cell);
+            Vector4 masks = t[at + CellMasks], shapes = t[at + CellArt];
+            t[at + CellMasks] = new Vector4(maskCells[cell], Moved(masks.Z, masks.W), masks.W);
+            t[at + CellArt] = new Vector4(Moved(shapes.X, shapes.Y), shapes.Y, Moved(shapes.Z, shapes.W), shapes.W);
+        }
+        return Pack(t);
     }
 
     /// <summary>How far a drawing is from the picture. Squared per block, so a small part that is clearly wrong weighs more than faint noise everywhere.</summary>
