@@ -293,7 +293,7 @@ public static class RigDeletionManager
 
         return BuildStructuralCommand(
             doc,
-            $"Delete GIF Clip '{clipName}'",
+            $"Delete Clip '{clipName}'",
             d =>
             {
                 d.MediaClips.RemoveAll(c => c.Id == clipId);

@@ -63,6 +63,7 @@ public partial class MainWindow
         Tool("Move tool", "Move", "Translate", "V");
         Tool("Rotate tool", "Rotate", "Rotate", "C");
         Tool("Scale tool", "Scale", "Scale", "X");
+        Tool("Transform tool: move, rotate and scale", "Transform", "Transform", "B");
         Tool("Shear tool", "Shear", "Shear", "Z");
         Tool("Measure tool", "Measure", "Measure", "T");
         Tool("Edit mesh tool", "Mesh", "EditMesh", "M");
@@ -167,10 +168,10 @@ public partial class MainWindow
         Add("Weights: prune", "CleanKeys", vm.PruneMeshWeights, Weights);
 
         // Media, atlas and motion presets
-        Add("Import animated GIF", "Film", () => OnImportGifClick(this, click), Editor);
+        Add("Import GIF or video", "Film", () => OnImportGifClick(this, click), Editor);
         Add("Import PNG sequence folder", "Film", () => OnImportFlipbookFolderClick(this, click), Editor);
-        Add("Split GIF clip at the playhead", "RazorSplit", () => OnRazorSplitClipClick(this, click), () => Animate() && vm.HasAnyMediaClips, "Ctrl+K");
-        Add("Delete selected GIF clip", "Delete", vm.DeleteSelectedMediaClip, () => Editor() && vm.HasSelectedMediaClip);
+        Add("Split clip at the playhead", "RazorSplit", () => OnRazorSplitClipClick(this, click), () => Animate() && vm.HasAnyMediaClips, "Ctrl+K");
+        Add("Delete selected clip", "Delete", vm.DeleteSelectedMediaClip, () => Editor() && vm.HasSelectedMediaClip);
         Add("Replace atlas image", "Swap", () => OnReplaceAtlasTextureClick(this, click), Editor);
         Add("Unpack all sprites to a folder", "Unpack", () => OnUnpackSpritesClick(this, click), Editor);
         Add("Repack atlas from a folder", "Repack", () => OnRepackFolderClick(this, click), Editor);

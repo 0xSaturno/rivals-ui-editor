@@ -103,7 +103,7 @@ public static partial class MeshEditor
         return path;
     }
 
-    private static double Area(IReadOnlyList<SKPoint> ring) =>
+    internal static double Area(IReadOnlyList<SKPoint> ring) =>
         Enumerable.Range(0, ring.Count).Sum(i => (double)ring[i].X * ring[(i + 1) % ring.Count].Y - (double)ring[(i + 1) % ring.Count].X * ring[i].Y) / 2;
 
     /// <summary>The outer line around two shapes together (or around what they share), without holes.</summary>

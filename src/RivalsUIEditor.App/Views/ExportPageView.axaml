@@ -128,7 +128,7 @@
                         Padding="9,3">
                   <StackPanel Orientation="Horizontal" Spacing="5">
                     <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" />
-                    <TextBlock Text="Baked GIF" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text="Baked Clips" FontSize="11" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
               </StackPanel>
@@ -654,7 +654,7 @@
                 <Expander.Header>
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" />
-                    <TextBlock Text="GIF Atlas Optimizer" Classes="cardTitle" Foreground="#5EEAD4" />
+                    <TextBlock Text="GIF / Video Atlas Optimizer" Classes="cardTitle" Foreground="#5EEAD4" />
                   </StackPanel>
                 </Expander.Header>
 

@@ -127,6 +127,15 @@ public class TextureInjector
         }
     }
 
+    /// <summary>
+    /// Puts finished texel data in a Texture2D as its single inline mip, in the pixel format it already has. For formats that are no picture to compress.
+    /// </summary>
+    public static TextureInjectionResult InjectObjectModelFromMipData(
+        string baseUassetPath, byte[] mipData, int width, int height, string outputPath, Usmap? preloadedMappings = null) =>
+        InjectObjectModelCoreInternal(
+            baseUassetPath, width, height, outputPath, generateMips: false, preloadedMappings, TextureEncodeQuality.Fast,
+            _ => new List<CompressedMip> { new(width, height, mipData) });
+
     private static TextureInjectionResult InjectObjectModelCoreFromRawRgba(
         string baseUassetPath, byte[] rgbaBytes, int width, int height, string outputPath,
         Usmap? mappings, TextureEncodeQuality quality)

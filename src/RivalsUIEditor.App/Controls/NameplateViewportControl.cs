@@ -38,6 +38,7 @@ public enum ViewportTool
     Translate,
     Rotate,
     Scale,
+    Transform,
     Shear,
     EditMesh,
     Weights,
@@ -67,7 +68,10 @@ public sealed partial class NameplateViewportControl : Control
         Free,
         AxisX,
         AxisY,
-        RotateRing
+        RotateRing,
+        ScaleX, // the scale handles of the Transform tool, whose arms and centre already move
+        ScaleY,
+        ScaleFree
     }
 
     private readonly SkiaRigRenderer _renderer = new();
@@ -169,7 +173,23 @@ public sealed partial class NameplateViewportControl : Control
     private System.Collections.Generic.Dictionary<int, BonePose>? _dragIkCurrentPoses;
     private float _dragIkTargetWx, _dragIkTargetWy;
 
-    private bool IsAutoIkActiveForDrag => _autoIkEnabled && _editorMode == EditorMode.Animate && _activeTool == ViewportTool.Translate;
+    private bool IsAutoIkActiveForDrag => _autoIkEnabled && _editorMode == EditorMode.Animate && DragTool == ViewportTool.Translate;
+
+    /// <summary>What the grabbed handle does: the Transform tool shows the handles of three tools at once.</summary>
+    private ViewportTool DragTool => _activeTool != ViewportTool.Transform ? _activeTool : _activeHandle switch
+    {
+        GizmoHandle.RotateRing => ViewportTool.Rotate,
+        GizmoHandle.ScaleX or GizmoHandle.ScaleY or GizmoHandle.ScaleFree => ViewportTool.Scale,
+        _ => ViewportTool.Translate
+    };
+
+    // Gizmo sizes in pixels. The Transform tool stacks them outwards: arrows, scale boxes, ring.
+    private static float RingRadius(ViewportTool tool) => tool == ViewportTool.Transform ? 90f : 58f;
+    private static float ArmLength(ViewportTool tool) => tool == ViewportTool.Transform ? 48f : 68f;
+    private const float ScaleBoxDistance = 68f;
+
+    /// <summary>Whether a click can pick a bone. In Rig mode a hidden bone never takes a click meant for an image.</summary>
+    private bool PicksBones => _options.ShowBones || (_activeTool != ViewportTool.Select && _editorMode != EditorMode.Rig);
 
     // Ghosting context
     private AnimationData? _ghostAnimation;
@@ -447,7 +467,7 @@ public sealed partial class NameplateViewportControl : Control
     public void UpdateHoveredSlot()
     {
         if (!IsPointerOver) return; // the layer list may own the highlight
-        bool picksLayers = _activeTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear;
+        bool picksLayers = _activeTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Transform or ViewportTool.Shear;
         SetHoveredSlot(_editorMode == EditorMode.Rig && picksLayers ? HitTestVisibleSlot(_lastHoverPointer, meshOnly: false) : -1);
     }
 
@@ -623,7 +643,7 @@ public sealed partial class NameplateViewportControl : Control
     }
 
     /// <summary>An image is always scaled along its own sides, because it cannot be skewed.</summary>
-    private TransformSpace GizmoSpace => _activeTool == ViewportTool.Scale && _options.SelectedBoneIndex < 0 ? TransformSpace.Local : _transformSpace;
+    private TransformSpace GizmoSpace => _activeTool is ViewportTool.Scale or ViewportTool.Transform && _options.SelectedBoneIndex < 0 ? TransformSpace.Local : _transformSpace;
 
     private void GetGizmoAxesWorld(BoneState bone, out float axX, out float axY, out float ayX, out float ayY)
     {
@@ -688,7 +708,7 @@ public sealed partial class NameplateViewportControl : Control
     {
         if (_imageDrag != null) return _imageDrag;
         if (_rigState == null || IsReadOnlyPreview || _editorMode != EditorMode.Rig || _options.SelectedBoneIndex >= 0 ||
-            _activeTool is not (ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale) ||
+            _activeTool is not (ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Transform) ||
             ImageCompensationHelper.MovableImages(_rigState, _selectedSlotIndices).Count == 0 ||
             !MultiLayerTransformHelper.TryComputeMedianAnchorWorld(_rigState, _selectedSlotIndices, out float x, out float y)) return null;
 
@@ -708,7 +728,7 @@ public sealed partial class NameplateViewportControl : Control
         Matrix3x2.Invert(ImageCompensationHelper.PoseMatrix(_dragStartPose), out var back);
         var now = ImageCompensationHelper.PoseMatrix(ComputeDraggedPose(pos, fineSnap));
         PlaceHandle(_imageDrag!, now); // the gizmo follows the image
-        ImagesDragged?.Invoke(back * now, _activeTool == ViewportTool.Translate ? "Move" : _activeTool.ToString(), ended);
+        ImagesDragged?.Invoke(back * now, DragTool == ViewportTool.Translate ? "Move" : DragTool.ToString(), ended);
     }
 
     private GizmoHandle HitTestGizmo(Point pointer)
@@ -738,20 +758,30 @@ public sealed partial class NameplateViewportControl : Control
         float py = (float)pointer.Y;
         float distCenter = float.Hypot(px - origin.X, py - origin.Y);
 
+        float fromRing = distCenter - RingRadius(_activeTool);
         if (_activeTool == ViewportTool.Rotate)
         {
-            const float ringR = 58f;
-            if (MathF.Abs(distCenter - ringR) <= 13f) return GizmoHandle.RotateRing;
-            if (distCenter <= ringR + 12f) return GizmoHandle.RotateRing;
-            return GizmoHandle.None;
+            if (fromRing > 13f) return GizmoHandle.None;
+            // Inside the ring another bone can be picked, everywhere else a drag turns the selected one
+            bool otherBone = fromRing < -13f && PicksBones && HitTestBone(pointer) is >= 0 and var hit && hit != _options.SelectedBoneIndex;
+            return otherBone ? GizmoHandle.None : GizmoHandle.RotateRing;
         }
 
         // Translate / Scale / Shear axes
         var uX = WorldDirToScreenUnit(axX, axY);
         var uY = WorldDirToScreenUnit(ayX, ayY);
-        const float armLen = 68f;
+        float armLen = ArmLength(_activeTool);
 
         if (distCenter <= 14f) return GizmoHandle.Free;
+
+        if (_activeTool == ViewportTool.Transform)
+        {
+            bool Over(SKPoint offset) => float.Hypot(px - origin.X - offset.X, py - origin.Y - offset.Y) <= 10f;
+            if (Over(ScaleFreeBox(uX, uY))) return GizmoHandle.ScaleFree;
+            if (Over(new SKPoint(uX.X * ScaleBoxDistance, uX.Y * ScaleBoxDistance))) return GizmoHandle.ScaleX;
+            if (Over(new SKPoint(uY.X * ScaleBoxDistance, uY.Y * ScaleBoxDistance))) return GizmoHandle.ScaleY;
+            if (MathF.Abs(fromRing) <= 10f) return GizmoHandle.RotateRing;
+        }
 
         var endX = new SKPoint(origin.X + uX.X * armLen, origin.Y + uX.Y * armLen);
         var endY = new SKPoint(origin.X + uY.X * armLen, origin.Y + uY.Y * armLen);
@@ -762,6 +792,13 @@ public sealed partial class NameplateViewportControl : Control
         if (dY <= 11f) return GizmoHandle.AxisY;
 
         return GizmoHandle.None;
+    }
+
+    /// <summary>Where the Transform tool's even scale box sits from the pivot: between the two arrows.</summary>
+    private static SKPoint ScaleFreeBox(SKPoint uX, SKPoint uY)
+    {
+        Normalize(uX.X + uY.X, uX.Y + uY.Y, out float x, out float y, 1f, 0f);
+        return new SKPoint(x * 40f, y * 40f);
     }
 
     private int HitTestBone(Point pointer)
@@ -1024,8 +1061,8 @@ public sealed partial class NameplateViewportControl : Control
                 }
             }
 
-            // 2. Check bone picking (when bones are shown or an edit tool is active; in Rig mode a hidden bone never takes a click meant for an image)
-            if (_options.ShowBones || (_activeTool != ViewportTool.Select && _editorMode != EditorMode.Rig))
+            // 2. Check bone picking
+            if (PicksBones)
             {
                 int picked = HitTestBone(pos);
                 if (picked >= 0)
@@ -1034,7 +1071,7 @@ public sealed partial class NameplateViewportControl : Control
                     BonePicked?.Invoke(picked);
                     // In Auto-IK mode, allow immediate grab-and-pose on ANY clicked bone; otherwise drag if already selected
                     if ((wasSelected || IsAutoIkActiveForDrag) &&
-                        _activeTool is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear)
+                        _activeTool is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Transform or ViewportTool.Shear)
                     {
                         var defaultHandle = _activeTool == ViewportTool.Rotate ? GizmoHandle.RotateRing : GizmoHandle.Free;
                         BeginGizmoDrag(picked, defaultHandle, pos);
@@ -1421,7 +1458,7 @@ public sealed partial class NameplateViewportControl : Control
         float dwy = wy - _dragStartWorldY;
         int layerCount = _selectedSlotIndices.Length;
 
-        if (_activeTool == ViewportTool.Translate)
+        if (DragTool == ViewportTool.Translate)
         {
             if (_activeHandle == GizmoHandle.AxisX) dwy = 0f;
             else if (_activeHandle == GizmoHandle.AxisY) dwx = 0f;
@@ -1437,7 +1474,7 @@ public sealed partial class NameplateViewportControl : Control
             return (MultiLayerTransformHelper.ComputeTranslatedPoses(_multiDragTargets, dwx, dwy), $"Move {layerCount} Layers");
         }
 
-        if (_activeTool == ViewportTool.Rotate)
+        if (DragTool == ViewportTool.Rotate)
         {
             float curAngle = MathF.Atan2(wy - _dragStartPivotWorldY, wx - _dragStartPivotWorldX) * (180f / MathF.PI);
             float delta = curAngle - _dragStartAngleDeg;
@@ -1450,15 +1487,15 @@ public sealed partial class NameplateViewportControl : Control
             return (MultiLayerTransformHelper.ComputeRotatedPoses(_multiDragTargets, _dragStartPivotWorldX, _dragStartPivotWorldY, delta), $"Rotate {layerCount} Layers");
         }
 
-        if (_activeTool == ViewportTool.Scale)
+        if (DragTool == ViewportTool.Scale)
         {
             float scaleSens = 120f / MathF.Max(0.15f, _zoom);
             float mulX = 1f, mulY = 1f;
-            if (_activeHandle == GizmoHandle.AxisX)
+            if (_activeHandle is GizmoHandle.AxisX or GizmoHandle.ScaleX)
             {
                 mulX = 1f + dwx / scaleSens;
             }
-            else if (_activeHandle == GizmoHandle.AxisY)
+            else if (_activeHandle is GizmoHandle.AxisY or GizmoHandle.ScaleY)
             {
                 mulY = 1f + dwy / scaleSens;
             }
@@ -1481,7 +1518,7 @@ public sealed partial class NameplateViewportControl : Control
             return (MultiLayerTransformHelper.ComputeScaledPoses(_multiDragTargets, _dragStartPivotWorldX, _dragStartPivotWorldY, mulX, mulY), $"Scale {layerCount} Layers");
         }
 
-        if (_activeTool == ViewportTool.Shear)
+        if (DragTool == ViewportTool.Shear)
         {
             float sens = 2.5f / MathF.Max(0.15f, _zoom);
             float dShX = 0f, dShY = 0f;
@@ -1698,7 +1735,7 @@ public sealed partial class NameplateViewportControl : Control
         if (_activeTool is ViewportTool.Weights or ViewportTool.EditMesh) RequestDeferredRedraw(); // the brush ring and the hovered vertex
 
         // Update hover highlight for gizmo handles (skip in Select/EditMesh/Weights where no gizmo is drawn)
-        if (_activeTool is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear)
+        if (_activeTool is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Transform or ViewportTool.Shear)
         {
             var hovered = HitTestGizmo(pos);
             if (hovered != _hoveredHandle)
@@ -1715,7 +1752,7 @@ public sealed partial class NameplateViewportControl : Control
         float dwx = wx - _dragStartWorldX;
         float dwy = wy - _dragStartWorldY;
 
-        if (_activeTool == ViewportTool.Translate)
+        if (DragTool == ViewportTool.Translate)
         {
             if (_activeHandle == GizmoHandle.AxisX)
             {
@@ -1752,7 +1789,7 @@ public sealed partial class NameplateViewportControl : Control
             return _dragStartPose with { X = nx, Y = ny };
         }
 
-        if (_activeTool == ViewportTool.Rotate)
+        if (DragTool == ViewportTool.Rotate)
         {
             float curAngle = MathF.Atan2(wy - _dragStartPivotWorldY, wx - _dragStartPivotWorldX) * (180f / MathF.PI);
             float delta = curAngle - _dragStartAngleDeg;
@@ -1766,7 +1803,7 @@ public sealed partial class NameplateViewportControl : Control
             return _dragStartPose with { Rotation = newRot };
         }
 
-        if (_activeTool == ViewportTool.Scale)
+        if (DragTool == ViewportTool.Scale)
         {
             float projX = dwx * _dragAxisX_WX + dwy * _dragAxisX_WY;
             float projY = dwx * _dragAxisY_WX + dwy * _dragAxisY_WY;
@@ -1774,11 +1811,11 @@ public sealed partial class NameplateViewportControl : Control
             float sx = _dragStartPose.ScaleX;
             float sy = _dragStartPose.ScaleY;
 
-            if (_activeHandle == GizmoHandle.AxisX)
+            if (_activeHandle is GizmoHandle.AxisX or GizmoHandle.ScaleX)
             {
                 sx = _dragStartPose.ScaleX + projX / scaleSens;
             }
-            else if (_activeHandle == GizmoHandle.AxisY)
+            else if (_activeHandle is GizmoHandle.AxisY or GizmoHandle.ScaleY)
             {
                 sy = _dragStartPose.ScaleY + projY / scaleSens;
             }
@@ -1798,7 +1835,7 @@ public sealed partial class NameplateViewportControl : Control
             return _dragStartPose with { ScaleX = sx, ScaleY = sy };
         }
 
-        if (_activeTool == ViewportTool.Shear)
+        if (DragTool == ViewportTool.Shear)
         {
             float projX = dwx * _dragAxisX_WX + dwy * _dragAxisX_WY;
             float projY = dwx * _dragAxisY_WX + dwy * _dragAxisY_WY;
@@ -2732,9 +2769,9 @@ public sealed partial class NameplateViewportControl : Control
             float uyX = _options.FlipX ? -bxW : bxW, uyY = -byW;
             Normalize(uyX, uyY, out uyX, out uyY, 0, -1);
 
-            if (_tool == ViewportTool.Rotate)
+            if (_tool is ViewportTool.Rotate or ViewportTool.Transform)
             {
-                const float r = 58f;
+                float r = RingRadius(_tool);
                 bool hot = _highlightHandle == GizmoHandle.RotateRing;
                 using var ringPaint = new SKPaint
                 {
@@ -2751,12 +2788,12 @@ public sealed partial class NameplateViewportControl : Control
                     Normalize(singleBone.A, singleBone.C, out bDirX, out bDirY, 1, 0);
                 float bxS = _options.FlipX ? -bDirX : bDirX, byS = -bDirY;
                 Normalize(bxS, byS, out bxS, out byS, 1, 0);
-                canvas.DrawLine(ox, oy, ox + bxS * r, oy + byS * r, ringPaint);
+                if (_tool == ViewportTool.Rotate) canvas.DrawLine(ox, oy, ox + bxS * r, oy + byS * r, ringPaint);
                 canvas.DrawCircle(ox + bxS * r, oy + byS * r, 5f, pivotFill);
             }
-            else
+            if (_tool != ViewportTool.Rotate)
             {
-                const float armLen = 68f;
+                float armLen = ArmLength(_tool);
                 bool hotX = _highlightHandle == GizmoHandle.AxisX;
                 bool hotY = _highlightHandle == GizmoHandle.AxisY;
                 bool hotFree = _highlightHandle == GizmoHandle.Free;
@@ -2780,7 +2817,7 @@ public sealed partial class NameplateViewportControl : Control
                 canvas.DrawLine(ox, oy, exX, exY, xPaint);
                 canvas.DrawLine(ox, oy, eyX, eyY, yPaint);
 
-                if (_tool == ViewportTool.Translate)
+                if (_tool is ViewportTool.Translate or ViewportTool.Transform)
                 {
                     DrawArrowHead(canvas, exX, exY, uxX, uxY, xPaint);
                     DrawArrowHead(canvas, eyX, eyY, uyX, uyY, yPaint);
@@ -2800,6 +2837,22 @@ public sealed partial class NameplateViewportControl : Control
                 };
                 canvas.DrawRect(ox - 8, oy - 8, 16, 16, centerFill);
                 canvas.DrawRect(ox - 8, oy - 8, 16, 16, pivotStroke);
+
+                if (_tool == ViewportTool.Transform)
+                {
+                    void ScaleBox(float dx, float dy, GizmoHandle handle, SKColor color)
+                    {
+                        bool hot = _highlightHandle == handle;
+                        float half = hot ? 6.5f : 5f;
+                        using var fill = new SKPaint { Color = hot ? new SKColor(255, 225, 100) : color, IsAntialias = true };
+                        canvas.DrawRect(ox + dx - half, oy + dy - half, half * 2, half * 2, fill);
+                        canvas.DrawRect(ox + dx - half, oy + dy - half, half * 2, half * 2, pivotStroke);
+                    }
+                    var even = ScaleFreeBox(new SKPoint(uxX, uxY), new SKPoint(uyX, uyY));
+                    ScaleBox(even.X, even.Y, GizmoHandle.ScaleFree, new SKColor(56, 189, 248));
+                    ScaleBox(uxX * ScaleBoxDistance, uxY * ScaleBoxDistance, GizmoHandle.ScaleX, new SKColor(248, 113, 113));
+                    ScaleBox(uyX * ScaleBoxDistance, uyY * ScaleBoxDistance, GizmoHandle.ScaleY, new SKColor(74, 222, 128));
+                }
             }
 
             // Live drag readout pill next to bone pivot

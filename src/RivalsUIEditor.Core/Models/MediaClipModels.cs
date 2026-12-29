@@ -22,7 +22,9 @@ public sealed class GifSourceAsset
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..10];
     public string FileName { get; set; } = "clip.gif";
+    /// <summary>The GIF file, or the animated WebP made from a video.</summary>
     public byte[] RawGifBytes { get; set; } = Array.Empty<byte>();
+    public bool IsVideo => Editing.FfmpegVideoService.IsVideoFile(FileName);
     public int Width { get; set; }
     public int Height { get; set; }
     public List<GifDecodedFrame> Frames { get; } = new();

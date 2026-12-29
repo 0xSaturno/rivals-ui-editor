@@ -194,7 +194,7 @@ public sealed partial class NameplateViewportControl
         _snapShape.Clear();
         _snapImages.Clear();
         _snapHits.Clear();
-        if (!RulersActive || _activeTool != ViewportTool.Translate) return;
+        if (!RulersActive || DragTool != ViewportTool.Translate) return;
 
         bool Follows(BoneState? bone)
         {

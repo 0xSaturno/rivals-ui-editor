@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -40,6 +41,7 @@ public sealed partial class MainViewModel
 
     public event Action<GifMediaClip?>? SelectedMediaClipSyncRequested;
 
+    private const string NoClipHint = "Import a GIF or video to add a Premiere-style media block to the timeline.";
     private bool _suppressClipInspectorSync;
 
     [ObservableProperty] private GifClipRowViewModel? _selectedMediaClipRow;
@@ -58,7 +60,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private int _clipBlendIndex;
     [ObservableProperty] private double _clipTargetFps = 15.0;
     [ObservableProperty] private double _clipScalePercent = 100.0;
-    [ObservableProperty] private string _clipInfoSummary = "Import a .gif to add a Premiere-style media block to the timeline.";
+    [ObservableProperty] private string _clipInfoSummary = NoClipHint;
 
     public void RefreshMediaClipsList()
     {
@@ -115,7 +117,7 @@ public sealed partial class MainViewModel
             if (row == null || CurrentDocument == null)
             {
                 HasSelectedMediaClip = false;
-                ClipInfoSummary = "Import a .gif to add a Premiere-style media block to the timeline.";
+                ClipInfoSummary = NoClipHint;
                 return;
             }
 
@@ -183,15 +185,15 @@ public sealed partial class MainViewModel
         AfterDocumentMutated(description);
     }
 
-    partial void OnClipStartChanged(double value) => CommitClipInspectorEdit("Edit GIF Start");
-    partial void OnClipDurationChanged(double value) => CommitClipInspectorEdit("Edit GIF Duration");
-    partial void OnClipSourceInChanged(double value) => CommitClipInspectorEdit("Edit GIF Trim In");
-    partial void OnClipSourceOutChanged(double value) => CommitClipInspectorEdit("Edit GIF Trim Out");
-    partial void OnClipSpeedChanged(double value) => CommitClipInspectorEdit("Edit GIF Speed");
-    partial void OnClipLoopChanged(bool value) => CommitClipInspectorEdit("Toggle GIF Loop");
-    partial void OnClipEnabledChanged(bool value) => CommitClipInspectorEdit("Toggle GIF Enabled");
-    partial void OnClipTargetFpsChanged(double value) => CommitClipInspectorEdit("Edit GIF Target FPS");
-    partial void OnClipScalePercentChanged(double value) => CommitClipInspectorEdit("Edit GIF Scale");
+    partial void OnClipStartChanged(double value) => CommitClipInspectorEdit("Edit Clip Start");
+    partial void OnClipDurationChanged(double value) => CommitClipInspectorEdit("Edit Clip Duration");
+    partial void OnClipSourceInChanged(double value) => CommitClipInspectorEdit("Edit Clip Trim In");
+    partial void OnClipSourceOutChanged(double value) => CommitClipInspectorEdit("Edit Clip Trim Out");
+    partial void OnClipSpeedChanged(double value) => CommitClipInspectorEdit("Edit Clip Speed");
+    partial void OnClipLoopChanged(bool value) => CommitClipInspectorEdit("Toggle Clip Loop");
+    partial void OnClipEnabledChanged(bool value) => CommitClipInspectorEdit("Toggle Clip Enabled");
+    partial void OnClipTargetFpsChanged(double value) => CommitClipInspectorEdit("Edit Clip Target FPS");
+    partial void OnClipScalePercentChanged(double value) => CommitClipInspectorEdit("Edit Clip Scale");
 
     partial void OnClipBlendIndexChanged(int value)
     {
@@ -202,10 +204,27 @@ public sealed partial class MainViewModel
         var newBlend = (SlotBlendMode)Math.Clamp(value, 0, 3);
         if (slot.BlendMode == newBlend) return;
         UndoStack.Execute(new EditSlotPropertiesCommand(slot, slot.Color, newBlend, slot.AttachmentName));
-        AfterDocumentMutated($"Set GIF Blend Mode -> {newBlend}");
+        AfterDocumentMutated($"Set Clip Blend Mode -> {newBlend}");
     }
 
-    public async Task<bool> ImportGifFileAsync(string gifPath)
+    /// <summary>Adds GIFs and videos as timeline clips. Videos wait for FFmpeg when it has to be installed first.</summary>
+    /// <returns>True when every file was added.</returns>
+    public async Task<bool> ImportMediaClipsAsync(IReadOnlyList<string> paths)
+    {
+        var doc = CurrentDocument;
+        var videos = paths.Where(FfmpegVideoService.IsVideoFile).ToList();
+        bool all = true;
+        foreach (string path in paths.Except(videos).Concat(videos))
+        {
+            if (doc == null || !ReferenceEquals(CurrentDocument, doc)) return false;
+            if (path == videos.FirstOrDefault() && !UiTextures.EnsureFfmpeg(path,
+                () => CanApplyImport(ReferenceEquals(CurrentDocument, doc)) ? ImportMediaClipsAsync(videos) : Task.CompletedTask)) return false;
+            all &= await ImportMediaClipAsync(path);
+        }
+        return all;
+    }
+
+    private async Task<bool> ImportMediaClipAsync(string gifPath)
     {
         if (CurrentDocument == null || string.IsNullOrWhiteSpace(gifPath) || !File.Exists(gifPath))
             return false;
@@ -223,31 +242,33 @@ public sealed partial class MainViewModel
 
         var doc = CurrentDocument;
         IsBusy = true;
-        StatusText = $"Decoding animated GIF '{Path.GetFileName(gifPath)}'...";
+        StatusText = $"Reading '{Path.GetFileName(gifPath)}'...";
         try
         {
-            var source = await Task.Run(() => GifDecoder.DecodeFile(gifPath));
+            var source = await Task.Run(async () => FfmpegVideoService.IsVideoFile(gifPath)
+                ? GifDecoder.Decode(await FfmpegVideoService.ConvertToAnimatedWebpAsync(gifPath), Path.GetFileName(gifPath))
+                : GifDecoder.DecodeFile(gifPath));
             if (!CanApplyImport(ReferenceEquals(CurrentDocument, doc))) return false;
             UndoStack.Execute(GifClipManager.BuildAddGifLayerCommand(doc, anim.Name, source));
             var clip = doc.MediaClips[^1];
 
             RebuildFullRigAfterStructureEdit(
                 clip.BoneIndex,
-                $"Imported GIF '{source.FileName}' ({source.Frames.Count}f · {source.Width}×{source.Height} · {source.TotalDurationSec:F2}s).");
+                $"Imported '{source.FileName}' ({source.Frames.Count}f · {source.Width}×{source.Height} · {source.TotalDurationSec:F2}s).");
 
             RefreshMediaClipsList();
             SelectedMediaClipRow = MediaClipsList.FirstOrDefault(r => ReferenceEquals(r.Clip, clip));
             SelectedInspectorTabIndex = 2; // Media tab
-            SelectedMediaSubTabIndex = 0;  // GIF Clips sub-view
+            SelectedMediaSubTabIndex = 0;  // GIF / Video Clips sub-view
             IsRigMode = false; // the clip only shows, and has a track, in Animate mode
             ShowTimelineDock = true;
-            ShowToast("GIF IMPORTED", $"{source.FileName} ({source.Frames.Count}f @ {source.NativeFps:F0}fps)", ToastKind.Success, 2600);
+            ShowToast(source.IsVideo ? "VIDEO IMPORTED" : "GIF IMPORTED", $"{source.FileName} ({source.Frames.Count}f @ {source.NativeFps:F0}fps)", ToastKind.Success, 2600);
             return true;
         }
         catch (Exception ex)
         {
-            StatusText = $"GIF import failed: {ex.Message}";
-            ShowToast("GIF ERROR", ex.Message, ToastKind.Warning, 3000);
+            StatusText = $"Import failed: {ex.Message}";
+            ShowToast("IMPORT FAILED", ex.Message, ToastKind.Warning, 3000);
             return false;
         }
         finally
@@ -270,7 +291,7 @@ public sealed partial class MainViewModel
         var cmd = RigDeletionManager.BuildDeleteMediaClipCommand(CurrentDocument, clip);
         if (cmd == null) return;
         UndoStack.Execute(cmd);
-        RebuildFullRigAfterStructureEdit(SelectedBone?.Index, $"Deleted GIF clip '{name}'.");
-        ShowToast("GIF DELETED", name, ToastKind.Info, 1800);
+        RebuildFullRigAfterStructureEdit(SelectedBone?.Index, $"Deleted clip '{name}'.");
+        ShowToast("CLIP DELETED", name, ToastKind.Info, 1800);
     }
 }

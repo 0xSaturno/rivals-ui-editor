@@ -143,6 +143,8 @@ public sealed partial class TimelinePanelControl : Control
     public event Action<float, float, bool>? WorkAreaChanged;
     public event Action<BoneTimeline, bool, BoneTimelineSnapshot, BoneTimelineSnapshot, string>? TimelineMutationCommitted;
     public event Action<IEditorCommand, string>? TimelineBatchMutationCommitted;
+    /// <summary>Apart from the other edits because it shows no toast: fitting a clip takes many small drags and cuts.</summary>
+    public event Action<IEditorCommand, string>? MediaClipEditCommitted;
     public event Action? TimelineLiveUpdated;
 
     public BoneTimeline? SelectedTimeline => _selectedTimeline;
@@ -214,7 +216,7 @@ public sealed partial class TimelinePanelControl : Control
         cmd.Execute();
         _selectedMediaClip = rightClip ?? target;
         MediaClipSelected?.Invoke(_selectedMediaClip);
-        TimelineBatchMutationCommitted?.Invoke(cmd, $"Split GIF '{target.Name}' at {_currentTime:F2}s");
+        MediaClipEditCommitted?.Invoke(cmd, $"Split clip '{target.Name}' at {_currentTime:F2}s");
         RebuildRows();
         InvalidateVisual();
         return true;
@@ -907,7 +909,7 @@ public sealed partial class TimelinePanelControl : Control
             {
                 Kind = RowKind.MediaTrack,
                 Label = bName,
-                BadgeText = "GIF",
+                BadgeText = _doc.FindGifSource(clips[0].SourceId)?.IsVideo == true ? "VID" : "GIF",
                 BoneIndex = boneIdx,
                 MediaClips = clips,
                 GroupTimelines = boneTlsForMedia.Cast<TimelineData>().ToList(),
@@ -1910,12 +1912,12 @@ public sealed partial class TimelinePanelControl : Control
             {
                 string verb = kind switch
                 {
-                    DragKind.MediaMove => $"Move GIF '{clip.Name}'",
-                    DragKind.MediaStretchLeft or DragKind.MediaStretchRight => $"Stretch GIF '{clip.Name}' ({clip.Speed:0.00}×)",
-                    _ => $"Trim GIF '{clip.Name}'"
+                    DragKind.MediaMove => $"Move clip '{clip.Name}'",
+                    DragKind.MediaStretchLeft or DragKind.MediaStretchRight => $"Stretch clip '{clip.Name}' ({clip.Speed:0.00}×)",
+                    _ => $"Trim clip '{clip.Name}'"
                 };
                 var cmd = GifClipManager.BuildEditClipCommand(verb, clip, before, after);
-                TimelineBatchMutationCommitted?.Invoke(cmd, verb);
+                MediaClipEditCommitted?.Invoke(cmd, verb);
                 MediaClipSelected?.Invoke(clip);
                 RebuildRows();
                 InvalidateVisual();

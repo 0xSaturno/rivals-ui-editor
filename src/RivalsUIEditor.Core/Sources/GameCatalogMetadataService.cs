@@ -75,6 +75,8 @@ public sealed class GameCatalogMetadata
     public List<UiTextureCatalogEntry> Sprays { get; set; } = new();
     public List<UiTextureCatalogEntry> Emojis { get; set; } = new();
     public List<UiTextureCatalogEntry> ChampionIcons { get; set; } = new();
+    /// <summary>The T_Vec_* textures. Found by name on every start, no table lists them.</summary>
+    [JsonIgnore] public List<UiTextureCatalogEntry> VectorTextures { get; set; } = new();
 
     /// <summary>
     /// False when a table gave nothing, as after a scan that lost its game files halfway: every table after that point stays empty.
@@ -252,6 +254,21 @@ public static class GameCatalogMetadataService
             return meta;
 
         return cached ?? meta;
+    }
+
+    /// <summary>The catalog entry for a T_Vec_* package, or null for any other. The hero ones end in the hero's id.</summary>
+    internal static UiTextureCatalogEntry? VectorEntryFor(string packagePath, IReadOnlyDictionary<int, string> heroes)
+    {
+        const string prefix = "T_Vec_", hero = "Silhouette_";
+        string id = packagePath[(packagePath.LastIndexOf('/') + 1)..];
+        if (!id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+
+        string name = id[prefix.Length..].Replace('_', ' ');
+        int heroId = 0;
+        if (id[prefix.Length..].StartsWith(hero, StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(id.AsSpan(prefix.Length + hero.Length), NumberStyles.None, CultureInfo.InvariantCulture, out heroId))
+            name = heroes.TryGetValue(heroId, out var heroName) && !string.IsNullOrWhiteSpace(heroName) ? heroName : $"Hero {heroId}";
+        return new UiTextureCatalogEntry { Id = id, Kind = UiTextureAssetKind.VectorTexture, DisplayName = name, HeroId = heroId, PrimaryTexturePackage = packagePath };
     }
 
     private static void ParseHeroTable(

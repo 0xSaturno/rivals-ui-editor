@@ -53,6 +53,7 @@ public sealed partial class UiTextureWorkspaceViewModel
             UiTextureAssetKind.Spray => _allSprays,
             UiTextureAssetKind.Emoji => _allEmojis,
             UiTextureAssetKind.ChampionIcon => _allChampionIcons,
+            UiTextureAssetKind.VectorTexture => _allVectors,
             _ => _allBanners
         };
 
@@ -73,6 +74,9 @@ public sealed partial class UiTextureWorkspaceViewModel
                  card.Entry.SecondaryColumns != doc.Entry.SecondaryColumns ||
                  card.Entry.SecondaryRows != doc.Entry.SecondaryRows))
                 continue;
+
+            if (doc.Entry.Kind == UiTextureAssetKind.VectorTexture && card.Entry.HeroId > 0 != doc.Entry.HeroId > 0)
+                continue; // the hero ones are drawings, the others ordinary pictures
 
             _allExportTargets.Add(new UiTextureTargetRow(card.Entry, isOriginal: false));
         }

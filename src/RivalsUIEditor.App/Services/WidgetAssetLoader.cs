@@ -43,9 +43,7 @@ public sealed class WidgetAssetLoader(Action<string> reportError)
             {
                 var loaded = await Task.Run(() => NameplateWidgetCommonAssets.LoadFromSource(source, ct), ct);
                 if (ct.IsCancellationRequested) { loaded.Dispose(); return false; }
-                var old = _commonAssets;
-                _commonAssets = loaded;
-                old?.Dispose();
+                _commonAssets = loaded; // the old art is not disposed, see Clear
             }
             catch (OperationCanceledException) { return false; }
             catch (Exception ex) { reportError($"Widget art failed to load: {ex.Message}"); }
@@ -78,16 +76,16 @@ public sealed class WidgetAssetLoader(Action<string> reportError)
 
     public void Cancel() => _cts?.Cancel();
 
-    /// <summary>Frees everything, for example when the game folder changed.</summary>
+    /// <summary>
+    /// Lets go of everything, for example when the game folder changed. The garbage collector frees the pictures:
+    /// the render thread can still be drawing them, and drawing a freed one ends the whole app.
+    /// </summary>
     public void Clear()
     {
         Cancel();
         ActiveFrame = null;
-        foreach (var frame in _frameCache.Values)
-            frame.Dispose();
         _frameCache.Clear();
         _frameOptions = null;
-        _commonAssets?.Dispose();
         _commonAssets = null;
     }
 

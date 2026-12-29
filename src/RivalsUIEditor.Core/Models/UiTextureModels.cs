@@ -10,7 +10,8 @@ public enum UiTextureAssetKind
     StaticBanner,
     Spray,
     Emoji,
-    ChampionIcon
+    ChampionIcon,
+    VectorTexture
 }
 
 public enum ImageFitMode
@@ -43,9 +44,20 @@ public sealed class UiTextureSlotInfo
 
     [JsonIgnore] public bool IsFlipbook => Columns > 1 || Rows > 1;
     [JsonIgnore] public byte[]? OriginalRgbaBytes { get; set; }
-    [JsonIgnore] public byte[]? EditedRgbaBytes { get; set; }
+    [JsonIgnore]
+    public byte[]? EditedRgbaBytes
+    {
+        get => _editedRgbaBytes;
+        set => (_editedRgbaBytes, EditedDrawing) = (value, null);
+    }
+    private byte[]? _editedRgbaBytes;
     [JsonIgnore] public byte[]? ActiveRgbaBytes => EditedRgbaBytes ?? OriginalRgbaBytes;
     [JsonIgnore] public bool IsModified => EditedRgbaBytes != null;
+
+    /// <summary>The texture's own data when it is a vector drawing (see <see cref="Codecs.VectorSilhouette"/>). The picture above is drawn from it.</summary>
+    [JsonIgnore] public byte[]? OriginalDrawing { get; set; }
+    /// <summary>The edited picture as a vector drawing, null until it is converted. A new picture drops it.</summary>
+    [JsonIgnore] public byte[]? EditedDrawing { get; set; }
 }
 
 public sealed class UiTextureCatalogEntry
@@ -79,6 +91,7 @@ public sealed class UiTextureCatalogEntry
         UiTextureAssetKind.Spray => IsAnimated ? "Animated Spray" : "Spray",
         UiTextureAssetKind.Emoji => IsAnimated ? "Animated Emoji" : "Emoji",
         UiTextureAssetKind.ChampionIcon => "Champion Icon",
+        UiTextureAssetKind.VectorTexture => "Vector",
         _ => "UI"
     };
 }

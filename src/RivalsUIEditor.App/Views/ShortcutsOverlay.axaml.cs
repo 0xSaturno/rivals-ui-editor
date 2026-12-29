@@ -33,6 +33,7 @@ public partial class ShortcutsOverlay : UserControl
                 new("Move", "V"),
                 new("Rotate", "C"),
                 new("Scale", "X"),
+                new("Transform: move, rotate and scale in one", "B"),
                 new("Shear", "Z"),
                 new("Measure distance and angle", "T"),
                 new("Edit mesh", "M"),
@@ -44,8 +45,8 @@ public partial class ShortcutsOverlay : UserControl
                 new("Paint weights", "G"),
                 new("Create bone", "N"),
                 new("Auto-IK on / off", "I"),
-                new("Nudge bone or image 10 px (Move tool)", "Arrows"),
-                new("Nudge bone or image 1 px (Move tool)", "Shift+Arrows"),
+                new("Nudge bone or image 10 px (Move or Transform tool)", "Arrows"),
+                new("Nudge bone or image 1 px (Move or Transform tool)", "Shift+Arrows"),
                 new("Reset bone to setup pose", "Ctrl+Shift+J")),
             new("View",
                 new("Zoom to fit", "Ctrl+Shift+F"),
@@ -66,7 +67,7 @@ public partial class ShortcutsOverlay : UserControl
                 new("Select all keyframes (pointer over timeline)", "Ctrl+A"),
                 new("Delete selected keyframes", "Delete"),
                 new("Clear keyframe selection", "Esc"),
-                new("Split GIF clip", "Ctrl+K")),
+                new("Split clip", "Ctrl+K")),
             new("Rulers and measuring",
                 new("Show or hide rulers and guides", "R"),
                 new("Add a guide", "Drag off a ruler"),
@@ -83,7 +84,7 @@ public partial class ShortcutsOverlay : UserControl
                 new("Zoom timeline", "Ctrl+Wheel"),
                 new("Box-select keyframes", "Ctrl+Drag"),
                 new("Scrub between frames", "Shift+Drag"),
-                new("Stretch GIF clip speed", "Alt+Drag edge"),
+                new("Stretch clip speed", "Alt+Drag edge"),
                 new("Number box: fine / coarse", "Shift+Drag", "Alt+Drag"))
         };
     }

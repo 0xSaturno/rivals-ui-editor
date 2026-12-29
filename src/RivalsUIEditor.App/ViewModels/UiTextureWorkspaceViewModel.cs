@@ -17,6 +17,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RivalsUIEditor.App.Services;
 using RivalsUIEditor.Core.Atlas;
+using RivalsUIEditor.Core.Codecs;
 using RivalsUIEditor.Core.Editing;
 using RivalsUIEditor.Core.Models;
 using RivalsUIEditor.Core.Runtime;
@@ -193,6 +194,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     private readonly List<UiTextureCardViewModel> _allSprays = new();
     private readonly List<UiTextureCardViewModel> _allEmojis = new();
     private readonly List<UiTextureCardViewModel> _allChampionIcons = new();
+    private readonly List<UiTextureCardViewModel> _allVectors = new();
     private Dictionary<int, string> _heroNames = new();
     private int? _selectedHeroIdFilter;
     private string _typeFilter = "All";
@@ -223,6 +225,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     [ObservableProperty] private string _assetBadge = "UI";
     [ObservableProperty] private bool _isStaticBanner;
     [ObservableProperty] private bool _isFlipbook;
+    [ObservableProperty] private bool _isDrawing;
     [ObservableProperty] private bool _isBusy;
 
     // Framing & Trim Controls (Cols, Rows & AnimLengthSeconds are read-only game metadata)
@@ -288,7 +291,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
     public event Action? PreviewRefreshRequested;
     public event Action<double>? SeekTimeRequested;
     public event Action? FfmpegInstallPromptRequested;
-    private (UiTextureDocument Doc, string Path)? _videoAwaitingFfmpeg;
+    private Func<Task>? _importAwaitingFfmpeg;
 
     public UiTextureWorkspaceViewModel(
         Func<GamePaksSource?> getPaksSource,
@@ -311,7 +314,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
 
     public void ClearThumbnailCache()
     {
-        foreach (var c in _allBanners.Concat(_allSprays).Concat(_allEmojis).Concat(_allChampionIcons))
+        foreach (var c in _allBanners.Concat(_allSprays).Concat(_allEmojis).Concat(_allChampionIcons).Concat(_allVectors))
         {
             c.Thumbnail = null;
             c.ThumbnailRequested = false;
@@ -378,6 +381,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         _allSprays.Clear();
         _allEmojis.Clear();
         _allChampionIcons.Clear();
+        _allVectors.Clear();
 
         if (meta != null)
         {
@@ -407,6 +411,8 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
                 AssignQualityIcon(card);
                 _allChampionIcons.Add(card);
             }
+            foreach (var e in meta.VectorTextures.OrderBy(x => x.HeroId == 0).ThenBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase))
+                _allVectors.Add(new UiTextureCardViewModel(e) { IsFavorite = favs.Contains($"{e.Kind}:{e.Id}") });
         }
 
         RebuildFilteredItems();
@@ -481,6 +487,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             UiTextureAssetKind.Spray => _allSprays,
             UiTextureAssetKind.Emoji => _allEmojis,
             UiTextureAssetKind.ChampionIcon => _allChampionIcons,
+            UiTextureAssetKind.VectorTexture => _allVectors,
             _ => _allBanners
         };
 
@@ -503,7 +510,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         }
 
         bool applyHeroFilter = _selectedHeroIdFilter.HasValue &&
-                               ActiveBrowseKind is UiTextureAssetKind.StaticBanner or UiTextureAssetKind.Spray or UiTextureAssetKind.ChampionIcon;
+                               ActiveBrowseKind is UiTextureAssetKind.StaticBanner or UiTextureAssetKind.Spray or UiTextureAssetKind.ChampionIcon or UiTextureAssetKind.VectorTexture;
 
         foreach (var card in source)
         {
@@ -712,6 +719,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
                 AssetBadge = doc.Entry.KindBadge;
                 IsStaticBanner = doc.Entry.Kind == UiTextureAssetKind.StaticBanner;
                 IsFlipbook = doc.IsFlipbook;
+                IsDrawing = doc.PrimarySlot?.OriginalDrawing != null;
                 Columns = doc.Columns;
                 Rows = doc.Rows;
                 AnimLengthSeconds = Math.Round(doc.AnimLengthSeconds > 0 ? doc.AnimLengthSeconds : 1.5, 2);
@@ -907,43 +915,43 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         return false;
     }
 
-    /// <summary>Keeps the video so it is imported once FFmpeg is installed, and offers the install unless it is already running.</summary>
-    private void WaitForFfmpeg(UiTextureDocument doc, string filePath)
+    /// <summary>
+    /// True when the file can be read now. Otherwise FFmpeg is missing: this offers the install unless it is already running,
+    /// and <paramref name="importLater"/> runs once FFmpeg is installed.
+    /// </summary>
+    public bool EnsureFfmpeg(string filePath, Func<Task> importLater)
     {
+        _importAwaitingFfmpeg = null;
+        if (!FfmpegVideoService.IsVideoFile(filePath)) return true;
+        // Not looked up during the install: ffmpeg.exe can be there before it is complete
+        if (!IsInstallingFfmpeg) RefreshFfmpegStatus();
+        if (HasFfmpeg) return true;
+
         if (!CanInstallFfmpeg)
         {
             _setStatus(FfmpegStatusText);
             _showToast("FFMPEG", "Install FFmpeg with your package manager, then import the video again.", ToastKind.Warning, 7000);
-            return;
+            return false;
         }
-        _videoAwaitingFfmpeg = (doc, filePath);
+        _importAwaitingFfmpeg = importLater;
         if (IsInstallingFfmpeg)
         {
             _showToast("FFMPEG", $"FFmpeg is still installing. '{Path.GetFileName(filePath)}' will be imported when it is done.", ToastKind.Info, 4000);
-            return;
+            return false;
         }
         _setStatus("FFmpeg is needed for video files — install via WinGet in one click.");
         FfmpegInstallPromptRequested?.Invoke();
+        return false;
     }
 
-    public void DeclineFfmpegInstall() => _videoAwaitingFfmpeg = null;
+    public void DeclineFfmpegInstall() => _importAwaitingFfmpeg = null;
 
     public async Task ImportMediaFileAsync(string filePath)
     {
         if (ActiveDocument == null || string.IsNullOrWhiteSpace(filePath)) return;
 
         var doc = ActiveDocument;
-        _videoAwaitingFfmpeg = null;
-        if (FfmpegVideoService.IsVideoFile(filePath))
-        {
-            // Not looked up during the install: ffmpeg.exe can be there before it is complete
-            if (!IsInstallingFfmpeg) RefreshFfmpegStatus();
-            if (!HasFfmpeg)
-            {
-                WaitForFfmpeg(doc, filePath);
-                return;
-            }
-        }
+        if (!EnsureFfmpeg(filePath, () => CanApplyImport(doc) ? ImportMediaFileAsync(filePath) : Task.CompletedTask)) return;
         IsBusy = true;
         _setStatus($"Importing '{Path.GetFileName(filePath)}'...");
         try
@@ -976,24 +984,79 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
                 return;
             }
 
-            ActiveDocument.SourceFrames = media.Frames;
-            _suppressRecompose = true;
-            try
-            {
-                MaxSourceFrameIndex = Math.Max(0, media.Frames.Count - 1);
-                TrimStartFrame = 0;
-                TrimEndFrame = MaxSourceFrameIndex;
-                HasMultiSourceFrames = media.Frames.Count > 1;
-                SourceMediaSummary = $"{Path.GetFileName(filePath)} ({media.Frames.Count} source frame(s))";
-                ShowOriginal = false;
-            }
-            finally
-            {
-                _suppressRecompose = false;
-            }
-
-            RecomposeAndRefresh();
+            UseSourceFrames(media.Frames, $"{Path.GetFileName(filePath)} ({media.Frames.Count} source frame(s))");
             _showToast("SHEET BAKED", $"Composed {ActiveDocument.Columns}×{ActiveDocument.Rows} sheet from {media.Frames.Count} frame(s)", ToastKind.Success, 2200);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void UseSourceFrames(List<SpriteSheetFrame> frames, string summary, bool resetFraming = false)
+    {
+        ActiveDocument!.SourceFrames = frames;
+        _suppressRecompose = true;
+        try
+        {
+            if (resetFraming)
+            {
+                Zoom = 1.0;
+                PanX = 0.0;
+                PanY = 0.0;
+            }
+            MaxSourceFrameIndex = Math.Max(0, frames.Count - 1);
+            TrimStartFrame = 0;
+            TrimEndFrame = MaxSourceFrameIndex;
+            HasMultiSourceFrames = frames.Count > 1;
+            SourceMediaSummary = summary;
+            ShowOriginal = false;
+        }
+        finally
+        {
+            _suppressRecompose = false;
+        }
+
+        RecomposeAndRefresh();
+    }
+
+    /// <summary>Puts a finished sprite sheet in place of the current one. An imported image would be fitted into every cell instead.</summary>
+    public async Task SwapSheetAsync(string filePath)
+    {
+        if (ActiveDocument is not { IsFlipbook: true } doc) return;
+        _importAwaitingFfmpeg = null;
+        IsBusy = true;
+        string name = Path.GetFileName(filePath);
+        _setStatus($"Loading sheet '{name}'...");
+        try
+        {
+            var (sheet, frames) = await Task.Run(() =>
+            {
+                var image = AtlasTextureLoader.LoadFromFile(filePath);
+                return (image, SpriteSheetCompositor.SliceSheet(
+                    image.RgbaBytes, image.Width, image.Height, doc.Columns, doc.Rows, doc.Entry.UsesSquareFlipbookCells));
+            });
+            if (!CanApplyImport(doc)) return;
+
+            UseSourceFrames(frames, $"{name} ({doc.Columns}×{doc.Rows} sheet)", resetFraming: true);
+            // Sheets with this grid take the picture as it is; going through the frames would soften it
+            foreach (var slot in doc.Slots.Where(s => !s.IsThumbnail && (s.IsPrimary || s.AutoGenerateFromPrimary) && s.Columns == doc.Columns && s.Rows == doc.Rows))
+                slot.EditedRgbaBytes = sheet.Width == slot.Width && sheet.Height == slot.Height
+                    ? sheet.RgbaBytes
+                    : SpriteSheetCompositor.RenderFittedRgba(sheet.RgbaBytes, sheet.Width, sheet.Height, slot.Width, slot.Height, ImageFitMode.Stretch);
+            PreviewRefreshRequested?.Invoke();
+
+            var primary = doc.PrimarySlot!;
+            bool stretched = Math.Abs((double)sheet.Width * primary.Height / ((double)sheet.Height * primary.Width) - 1) > 0.02;
+            _setStatus($"Swapped the {doc.Columns}×{doc.Rows} sheet for '{name}'.");
+            _showToast("SHEET SWAPPED", stretched
+                ? $"{sheet.Width}×{sheet.Height} was stretched to {primary.Width}×{primary.Height}"
+                : $"'{name}', read as {doc.Columns}×{doc.Rows} frames", stretched ? ToastKind.Warning : ToastKind.Success, 3000);
+        }
+        catch (Exception ex)
+        {
+            _setStatus($"Swap sheet failed: {ex.Message}");
+            _showToast("SWAP FAILED", ex.Message, ToastKind.Warning, 3200);
         }
         finally
         {
@@ -1006,7 +1069,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         if (ActiveDocument == null || !Directory.Exists(folderPath)) return;
 
         var doc = ActiveDocument;
-        _videoAwaitingFfmpeg = null;
+        _importAwaitingFfmpeg = null;
         IsBusy = true;
         _setStatus("Loading PNG sequence...");
         try
@@ -1023,23 +1086,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
 
             var frames = await Task.Run(() => files.Select(SpriteSheetCompositor.LoadImageFile).ToList());
             if (!CanApplyImport(doc)) return;
-            ActiveDocument.SourceFrames = frames;
-            _suppressRecompose = true;
-            try
-            {
-                MaxSourceFrameIndex = Math.Max(0, frames.Count - 1);
-                TrimStartFrame = 0;
-                TrimEndFrame = MaxSourceFrameIndex;
-                HasMultiSourceFrames = frames.Count > 1;
-                SourceMediaSummary = $"{Path.GetFileName(folderPath)}/ ({frames.Count} image files)";
-                ShowOriginal = false;
-            }
-            finally
-            {
-                _suppressRecompose = false;
-            }
-
-            RecomposeAndRefresh();
+            UseSourceFrames(frames, $"{Path.GetFileName(folderPath)}/ ({frames.Count} image files)");
             _showToast("SEQUENCE IMPORTED", $"Baked {frames.Count} images into {ActiveDocument.Columns}×{ActiveDocument.Rows} sheet", ToastKind.Success, 2200);
         }
         finally
@@ -1063,6 +1110,7 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             SelectedSlotRow.RefreshStatus();
             ShowOriginal = false;
             PreviewRefreshRequested?.Invoke();
+            _ = ConvertToDrawingAsync(slot);
             _showToast("SLOT REPLACED", $"Replaced '{slot.Role}' with {Path.GetFileName(filePath)}", ToastKind.Success, 1800);
         }
         catch (Exception ex)
@@ -1162,10 +1210,9 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
             RefreshFfmpegStatus();
         }
 
-        var waiting = _videoAwaitingFfmpeg;
-        _videoAwaitingFfmpeg = null;
-        if (installed && waiting is { } video && CanApplyImport(video.Doc))
-            await ImportMediaFileAsync(video.Path);
+        var importNow = _importAwaitingFfmpeg;
+        _importAwaitingFfmpeg = null;
+        if (installed && importNow != null) await importNow();
     }
 
     private void RecomposeAndRefresh(bool onlySecondary = false)
@@ -1216,6 +1263,37 @@ public sealed partial class UiTextureWorkspaceViewModel : ObservableObject
         foreach (var row in SlotRows) row.RefreshStatus();
         UpdateHeaderSubtitle();
         PreviewRefreshRequested?.Invoke();
+        foreach (var slot in ActiveDocument.Slots) _ = ConvertToDrawingAsync(slot);
+    }
+
+    /// <summary>
+    /// Redraws the edited picture in the game's vector format and shows that, as it is what the game will show. Does nothing for an ordinary texture.
+    /// Waits for the framing sliders to rest, and stops when the picture changes meanwhile.
+    /// </summary>
+    private async Task ConvertToDrawingAsync(UiTextureSlotInfo slot)
+    {
+        if (slot.OriginalDrawing is not { } original || slot.EditedRgbaBytes is not { } picture || slot.EditedDrawing != null) return;
+        try
+        {
+            await Task.Delay(200);
+            if (slot.EditedRgbaBytes != picture) return;
+            _setStatus("Converting the picture to vector shapes...");
+            var (drawing, drawn) = await Task.Run(() =>
+            {
+                byte[] data = VectorSilhouette.Encode(picture, slot.Width, original);
+                return (data, VectorSilhouette.Render(data, slot.Width));
+            });
+            if (slot.EditedRgbaBytes != picture) return;
+            slot.EditedRgbaBytes = drawn;
+            slot.EditedDrawing = drawing;
+            PreviewRefreshRequested?.Invoke();
+            _setStatus("Converted to vector shapes. The preview shows what the game will draw.");
+        }
+        catch (Exception ex)
+        {
+            _setStatus($"Could not convert the picture: {ex.Message}");
+            _showToast("CONVERSION FAILED", ex.Message, ToastKind.Warning, 3200);
+        }
     }
 
     private void UpdateHeaderSubtitle()

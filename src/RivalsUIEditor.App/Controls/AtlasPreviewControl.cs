@@ -78,8 +78,7 @@ public sealed class AtlasPreviewControl : Control
             _cachedHeight == (page?.PhysicalHeight ?? 0))
             return _cachedImage;
 
-        _cachedImage?.Dispose();
-        _cachedImage = null;
+        FreeImage();
         _cachedPage = page;
         _cachedBytes = page?.RgbaBytes;
         _cachedWidth = page?.PhysicalWidth ?? 0;
@@ -92,6 +91,14 @@ public sealed class AtlasPreviewControl : Control
         using var skData = SKData.CreateCopy(page.RgbaBytes);
         _cachedImage = SKImage.FromPixels(info, skData, info.RowBytes);
         return _cachedImage;
+    }
+
+    /// <summary>The render thread can still be drawing the old picture, and drawing a freed one ends the whole app. The lock waits for it.</summary>
+    private void FreeImage()
+    {
+        if (_cachedImage is not { } image) return;
+        lock (image) image.Dispose();
+        _cachedImage = null;
     }
 
     public override void Render(DrawingContext context)
@@ -112,8 +119,7 @@ public sealed class AtlasPreviewControl : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        _cachedImage?.Dispose();
-        _cachedImage = null;
+        FreeImage();
         _cachedPage = null;
         _cachedBytes = null;
         _cachedWidth = 0;
@@ -163,8 +169,15 @@ public sealed class AtlasPreviewControl : Control
                 return;
             }
 
-            float imgW = _image.Width;
-            float imgH = _image.Height;
+            lock (_image) DrawPage(canvas, w, h, _page, _image);
+        }
+
+        private void DrawPage(SKCanvas canvas, float w, float h, AtlasPage page, SKImage image)
+        {
+            if (image.Handle == IntPtr.Zero) return; // freed since this frame was prepared; the next one shows the new picture
+
+            float imgW = image.Width;
+            float imgH = image.Height;
             float scale = MathF.Min((w - 12f) / imgW, (h - 12f) / imgH);
             float drawW = imgW * scale;
             float drawH = imgH * scale;
@@ -176,10 +189,10 @@ public sealed class AtlasPreviewControl : Control
             canvas.DrawRect(ox, oy, drawW, drawH, chk);
 
             using var imgPaint = new SKPaint { FilterQuality = SKFilterQuality.Medium, IsAntialias = true };
-            canvas.DrawImage(_image, new SKRect(ox, oy, ox + drawW, oy + drawH), imgPaint);
+            canvas.DrawImage(image, new SKRect(ox, oy, ox + drawW, oy + drawH), imgPaint);
 
-            float sx = _page.DeclaredWidth > 0 ? drawW / _page.DeclaredWidth : scale;
-            float sy = _page.DeclaredHeight > 0 ? drawH / _page.DeclaredHeight : scale;
+            float sx = page.DeclaredWidth > 0 ? drawW / page.DeclaredWidth : scale;
+            float sy = page.DeclaredHeight > 0 ? drawH / page.DeclaredHeight : scale;
 
             if (_showAll)
             {
@@ -189,7 +202,7 @@ public sealed class AtlasPreviewControl : Control
                     Color = new SKColor(0, 210, 255, 70),
                     StrokeWidth = 1f
                 };
-                foreach (var r in _page.Regions)
+                foreach (var r in page.Regions)
                 {
                     var rect = new SKRect(
                         ox + r.X * sx,
@@ -200,7 +213,7 @@ public sealed class AtlasPreviewControl : Control
                 }
             }
 
-            if (_selected != null && _selected.PageIndex == _page.PageIndex)
+            if (_selected != null && _selected.PageIndex == page.PageIndex)
             {
                 var rect = new SKRect(
                     ox + _selected.X * sx,

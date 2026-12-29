@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>In Rig mode these tools work on the picked image itself. Everywhere else only a bone can be edited.</summary>
-    public bool PicksImages => IsRigMode && ActiveTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.EditMesh or ViewportTool.Measure;
+    public bool PicksImages => IsRigMode && ActiveTool is ViewportTool.Select or ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Transform or ViewportTool.EditMesh or ViewportTool.Measure;
 
     /// <summary>Lets go of the bone so the image can be edited alone, or takes the bone that drives it where only bones can be edited.</summary>
     private void TargetSelectedImage()
@@ -862,6 +862,10 @@ public sealed partial class MainViewModel
         if (CurrentDocument == null) return;
         string? prevSkinName = CurrentRigState?.ActiveSkin?.Name;
         string? prevAnimName = _activeAnimation?.Name ?? SelectedAnimationName;
+
+        // An undone new bone hands the selection to its parent, so the next one drawn does not land under the root
+        while (selectBoneIndex >= CurrentDocument.Bones.Count && selectBoneIndex < CurrentRigState?.Bones.Length)
+            selectBoneIndex = CurrentRigState.Bones[selectBoneIndex.Value].Data.ParentIndex;
 
         if (!string.IsNullOrEmpty(prevAnimName) && prevAnimName != "(Setup Pose)")
             _activeAnimation = CurrentDocument.FindAnimation(prevAnimName) ?? CurrentDocument.Animations.FirstOrDefault();

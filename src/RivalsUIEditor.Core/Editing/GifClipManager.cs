@@ -28,10 +28,11 @@ public static class GifClipManager
             doc.GifSources.Add(source);
 
         string baseName = SanitizeIdentifier(Path.GetFileNameWithoutExtension(source.FileName));
-        if (string.IsNullOrEmpty(baseName)) baseName = "gif_clip";
+        if (string.IsNullOrEmpty(baseName)) baseName = "clip";
+        baseName = (source.IsVideo ? "video_" : "gif_") + baseName;
 
-        string boneName = MakeUniqueName(doc.Bones.Select(b => b.Name), "gif_" + baseName);
-        string slotName = MakeUniqueName(doc.Slots.Select(s => s.Name), "gif_" + baseName);
+        string boneName = MakeUniqueName(doc.Bones.Select(b => b.Name), baseName);
+        string slotName = MakeUniqueName(doc.Slots.Select(s => s.Name), baseName);
 
         // Fit display size cleanly inside the canonical 848x192 nameplate safe frame while preserving aspect ratio
         float aspect = source.Height > 0 ? (float)source.Width / source.Height : 1f;
@@ -132,7 +133,7 @@ public static class GifClipManager
 
     /// <summary>Undoable <see cref="AddGifLayer"/>; the new clip is the last one in <c>doc.MediaClips</c> once executed.</summary>
     public static IEditorCommand BuildAddGifLayerCommand(RigDocument doc, string animationName, GifSourceAsset source)
-        => RigDeletionManager.BuildStructuralCommand(doc, $"Import GIF '{source.FileName}'", d => AddGifLayer(
+        => RigDeletionManager.BuildStructuralCommand(doc, $"Import '{source.FileName}'", d => AddGifLayer(
             d,
             d.FindAnimation(animationName) ?? throw new InvalidOperationException($"Animation '{animationName}' no longer exists."),
             source));
@@ -222,7 +223,7 @@ public static class GifClipManager
         private readonly GifMediaClip _beforeLeft;
         private readonly GifMediaClip _afterLeft;
         private readonly GifMediaClip _right;
-        public string Description => $"Split GIF '{_beforeLeft.Name}'";
+        public string Description => $"Split Clip '{_beforeLeft.Name}'";
 
         public RazorSplitGifClipCommand(RigDocument doc, GifMediaClip left, GifMediaClip beforeLeft, GifMediaClip afterLeft, GifMediaClip right)
         {

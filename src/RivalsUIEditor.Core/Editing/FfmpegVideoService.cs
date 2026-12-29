@@ -27,6 +27,7 @@ public sealed class VideoImportResult
 public static class FfmpegVideoService
 {
     public static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
+    public static readonly string[] VideoExtensions = [".mp4", ".webm", ".mov", ".mkv", ".avi"];
 
     public static string? FindFfmpegPath(string? configuredPath = null)
     {
@@ -251,6 +252,41 @@ public static class FfmpegVideoService
         return string.Create(CultureInfo.InvariantCulture, $"fps={fps:0.######},scale='trunc(iw*min(1,sqrt({maxPixels}/(iw*ih))))':-1");
     }
 
+    private const int MaxClipFrames = 300; // ten seconds at 30 fps; longer videos get fewer frames per second
+
+    /// <summary>
+    /// Turns a video into an animated WebP, which <see cref="GifDecoder"/> reads like a GIF but with all colors and soft edges.
+    /// Projects store it instead of the video, so they open without FFmpeg.
+    /// </summary>
+    public static async Task<byte[]> ConvertToAnimatedWebpAsync(string videoPath, CancellationToken ct = default)
+    {
+        string ffmpeg = FindFfmpegPath() ?? throw new InvalidOperationException("FFmpeg is required to import video files.");
+        string info = await ProbeAsync(videoPath, ffmpeg, ct);
+        // FFmpeg's own WebM decoders drop the transparency; these keep it
+        string[] decoder = !info.Contains("alpha_mode", StringComparison.OrdinalIgnoreCase) ? []
+            : info.Contains("Video: vp8", StringComparison.Ordinal) ? ["-c:v", "libvpx"] : ["-c:v", "libvpx-vp9"];
+        string output = Path.Combine(Path.GetTempPath(), $"RivalsUIEditor_Vid_{Guid.NewGuid():N}.webp");
+        try
+        {
+            var psi = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+            foreach (string arg in (string[])["-v", "error", .. decoder, "-i", videoPath,
+                "-vf", VideoFilter(SampleFps(ParseDurationSeconds(info), MaxClipFrames), MaxClipFrames), "-frames:v", $"{MaxClipFrames}",
+                "-an", "-c:v", "libwebp_anim", "-q:v", "90", "-compression_level", "2", "-loop", "0", output])
+                psi.ArgumentList.Add(arg);
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to launch FFmpeg.");
+            string stderr = await proc.StandardError.ReadToEndAsync(ct);
+            await proc.WaitForExitAsync(ct);
+            if (proc.ExitCode != 0 || !File.Exists(output))
+                throw new InvalidDataException($"FFmpeg could not read the video: {stderr.Trim().Split('\n')[^1].Trim()}");
+            return await File.ReadAllBytesAsync(output, ct);
+        }
+        finally
+        {
+            try { File.Delete(output); }
+            catch { }
+        }
+    }
+
     public static async Task<VideoImportResult> ExtractVideoFramesAsync(
         string videoPath,
         int maxFrames,
@@ -264,7 +300,7 @@ public static class FfmpegVideoService
         try
         {
             progress?.Report("Extracting frames with FFmpeg...");
-            double duration = await ProbeDurationSecondsAsync(videoPath, ffmpegPath, ct);
+            double duration = ParseDurationSeconds(await ProbeAsync(videoPath, ffmpegPath, ct));
             double fps = SampleFps(duration, maxFrames);
 
             string outPattern = Path.Combine(tempDir, "frame_%04d.png");
@@ -322,7 +358,8 @@ public static class FfmpegVideoService
         }
     }
 
-    private static async Task<double> ProbeDurationSecondsAsync(string videoPath, string ffmpegPath, CancellationToken ct)
+    /// <summary>What FFmpeg says about the file; empty when it can't be started.</summary>
+    private static async Task<string> ProbeAsync(string videoPath, string ffmpegPath, CancellationToken ct)
     {
         try
         {
@@ -335,20 +372,22 @@ public static class FfmpegVideoService
                 RedirectStandardError = true
             };
             using var proc = Process.Start(psi);
-            if (proc == null) return 0;
+            if (proc == null) return "";
             string stderr = await proc.StandardError.ReadToEndAsync(ct);
             await proc.WaitForExitAsync(ct);
-
-            // Parse "Duration: HH:MM:SS.ff"
-            int idx = stderr.IndexOf("Duration:", StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) return 0;
-            string slice = stderr[(idx + 9)..].Trim();
-            int comma = slice.IndexOf(',');
-            if (comma > 0) slice = slice[..comma].Trim();
-            if (TimeSpan.TryParse(slice, CultureInfo.InvariantCulture, out var ts))
-                return ts.TotalSeconds;
+            return stderr;
         }
-        catch { }
-        return 0;
+        catch { return ""; }
+    }
+
+    /// <summary>Reads "Duration: HH:MM:SS.ff"; 0 when it is missing.</summary>
+    private static double ParseDurationSeconds(string info)
+    {
+        int idx = info.IndexOf("Duration:", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return 0;
+        string slice = info[(idx + 9)..].Trim();
+        int comma = slice.IndexOf(',');
+        if (comma > 0) slice = slice[..comma].Trim();
+        return TimeSpan.TryParse(slice, CultureInfo.InvariantCulture, out var ts) ? ts.TotalSeconds : 0;
     }
 }

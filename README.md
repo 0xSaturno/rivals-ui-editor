@@ -5,7 +5,7 @@
 [![Issues](https://img.shields.io/github/issues/0xSaturno/rivals-ui-editor.svg?style=flat-square)](https://github.com/0xSaturno/rivals-ui-editor/issues)
 [![CI Status](https://img.shields.io/github/actions/workflow/status/0xSaturno/rivals-ui-editor/release.yml?label=CI)](https://github.com/0xSaturno/rivals-ui-editor/actions)
 
-A Windows and Linux editor for Marvel Rivals UI art: animated nameplates, banners, sprays, emojis and champion icons. It opens assets straight from your game files, lets you edit them with a live preview, and exports patched `.uasset` files for your mod.
+A Windows and Linux editor for Marvel Rivals UI art: animated nameplates, banners, sprays, emojis, champion icons and vector hero silhouettes. It opens assets straight from your game files, lets you edit them with a live preview, and exports patched `.uasset` files for your mod.
 
 ![Editing an animated nameplate in Rivals UI Editor](.github/screenshot.png)
 
@@ -16,14 +16,15 @@ A Windows and Linux editor for Marvel Rivals UI art: animated nameplates, banner
 - Animate with keyframes, a curve editor, auto-key, auto-IK and onion skinning
 - Edit bones, layers, meshes and vertex weights
 - Swap sprites, add PNG layers, or repack the whole atlas
-- Add GIFs as timeline clips and one-click motion presets such as breathing, sway and glow
+- Add GIFs and videos as timeline clips, and one-click motion presets such as breathing, sway and glow
 - Compare your edit with the original side by side
 - Start from a blank nameplate template
 
-**Banners, sprays, emojis and champion icons**
+**Banners, sprays, emojis, champion icons and vectors**
 
-- Replace them with an image, GIF, video or PNG sequence
+- Replace them with an image, GIF, video, PNG sequence or finished sprite sheet
 - Fit, zoom, pan and trim; sprite sheets are built for you
+- Pictures for the hero silhouettes (`T_Vec_*`) are converted to the game's vector format
 
 **Preview and export**
 
@@ -50,7 +51,7 @@ Get the latest zip from [Releases](https://github.com/0xSaturno/rivals-ui-editor
 3. Open the **Export** tab, choose which game asset to replace and an output folder, then export.
 4. Install the exported folder with a mod tool like Repak X, which packs it for you.
 
-Nameplates can be saved as `.ruiproj` projects. Banners, sprays, emojis and icons can't, so export them before closing.
+Nameplates can be saved as `.ruiproj` projects. Banners, sprays, emojis, icons and vectors can't, so export them before closing.
 
 Press `F1` in the app for all shortcuts.
 

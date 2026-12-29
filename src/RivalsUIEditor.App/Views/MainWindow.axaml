@@ -183,7 +183,7 @@
                 BorderThickness="0,0,0,1">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="Auto,320,*,Auto" MinHeight="32">
-              <!-- Asset Type Switcher (Spine Animated | Static Banners | Sprays | Emojis | Champion Icons) -->
+              <!-- Asset Type Switcher (Spine Animated | Static Banners | Sprays | Emojis | Champion Icons | Vectors) -->
               <Border Grid.Column="0" Classes="segmentedGroup" Margin="0,0,10,0" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerSpineMode}"
@@ -201,6 +201,10 @@
                   <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerChampionIconsTab}"
                           Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="4"
                           Content="Champion Icons" FontWeight="SemiBold" Padding="9,4" />
+                  <Button Classes="subSegBtn" Classes.active="{Binding IsExplorerVectorsTab}"
+                          Command="{Binding SetExplorerAssetTypeCommand}" CommandParameter="5"
+                          ToolTip.Tip="Hero silhouettes and other T_Vec_* textures"
+                          Content="Vectors" FontWeight="SemiBold" Padding="9,4" />
                 </StackPanel>
               </Border>
 
@@ -218,7 +222,7 @@
                        Text="{Binding UiTextures.SearchQuery}"
                        Margin="0,0,10,0"
                        VerticalAlignment="Center"
-                       Watermark="Search banner, spray, emoji, or champion icon..." />
+                       Watermark="Search banner, spray, emoji, icon, or vector..." />
 
               <!-- Counts -->
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="6,0">
@@ -619,6 +623,12 @@
               <StackPanel Spacing="3">
                 <PathIcon Classes="sm" Data="{StaticResource Icon.Scale}" />
                 <TextBlock Text="Scale" />
+              </StackPanel>
+            </Button>
+            <Button Classes="iconTool" Classes.active="{Binding IsTransformTool}" Command="{Binding SetToolCommand}" CommandParameter="Transform" ToolTip.Tip="Move, Rotate and Scale in one (B)&#10;Arrows and centre: move&#10;Boxes: scale&#10;Ring: rotate">
+              <StackPanel Spacing="3">
+                <PathIcon Classes="sm" Data="{StaticResource Icon.Transform}" />
+                <TextBlock Text="Transform" />
               </StackPanel>
             </Button>
             <Button Classes="iconTool" Classes.active="{Binding IsShearTool}" Command="{Binding SetToolCommand}" CommandParameter="Shear" ToolTip.Tip="Shear Bone (Z)">
@@ -1216,7 +1226,7 @@
                     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
                       <TextBlock Grid.Column="0" Text="Layers" Classes="cardTitle" Opacity="0.85" />
                       <Button Grid.Column="1" Classes="studioBtn" Click="OnAddSpriteClick" IsEnabled="{Binding HasLoadedRig}" Padding="8,3" Margin="0,0,6,0"
-                              ToolTip.Tip="Add images as new layers. GIFs become clips on the timeline. You can also drop files anywhere in the editor.">
+                              ToolTip.Tip="Add images as new layers. GIFs and videos become clips on the timeline. You can also drop files anywhere in the editor.">
                         <TextBlock Text="+ Add Sprite" FontSize="10.5" />
                       </Button>
                       <Button Grid.Column="2" Classes="studioBtn" Command="{Binding ShowAllSlotsCommand}"
@@ -1680,7 +1690,7 @@
                 <Border DockPanel.Dock="Top" Classes="segmentedGroup" Margin="0,0,0,8">
                   <Grid ColumnDefinitions="*,2,*">
                     <Button Grid.Column="0" Classes="subSegBtn" Classes.active="{Binding IsMediaGif}"
-                            Command="{Binding SetMediaSubTabCommand}" CommandParameter="0" Content="GIF Clips" />
+                            Command="{Binding SetMediaSubTabCommand}" CommandParameter="0" Content="GIF / Video Clips" />
                     <Button Grid.Column="2" Classes="subSegBtn" Classes.active="{Binding IsMediaFlipbooks}"
                             Command="{Binding SetMediaSubTabCommand}" CommandParameter="1" Content="PNG Flipbooks" />
                   </Grid>
@@ -1693,12 +1703,12 @@
                       <Button Grid.Column="0" Click="OnImportGifClick" Classes="gridActionBtn" Padding="8,6">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <PathIcon Classes="sm" Data="{StaticResource Icon.Film}" Foreground="{DynamicResource KariAccent}" />
-                          <TextBlock Text="Import Animated GIF..." FontSize="11.5" FontWeight="SemiBold" />
+                          <TextBlock Text="Import GIF / Video..." FontSize="11.5" FontWeight="SemiBold" />
                         </StackPanel>
                       </Button>
                       <Button Grid.Column="1" Click="OnRazorSplitClipClick" Classes="studioBtn" Margin="6,0,0,0" Padding="9,6"
                               IsEnabled="{Binding HasAnyMediaClips}"
-                              ToolTip.Tip="Razor Split GIF Clip at Playhead (Ctrl+K)">
+                              ToolTip.Tip="Razor Split Clip at Playhead (Ctrl+K)">
                         <PathIcon Classes="sm" Data="{StaticResource Icon.RazorSplit}" Foreground="{DynamicResource KariTextMuted}" />
                       </Button>
                     </Grid>
@@ -1714,7 +1724,7 @@
                             <PathIcon Classes="xs" Data="{StaticResource Icon.Film}" Foreground="#5EEAD4" />
                             <TextBlock Text="Clip Properties" Classes="cardTitle" Foreground="#5EEAD4" />
                           </StackPanel>
-                          <Button Grid.Column="1" Classes="curveBtn" Command="{Binding DeleteSelectedMediaClipCommand}" ToolTip.Tip="Delete Selected GIF Clip">
+                          <Button Grid.Column="1" Classes="curveBtn" Command="{Binding DeleteSelectedMediaClipCommand}" ToolTip.Tip="Delete Selected Clip">
                             <PathIcon Classes="xs" Data="{StaticResource Icon.Delete}" Foreground="#F87171" />
                           </Button>
                         </Grid>
@@ -1747,7 +1757,7 @@
                     <ListBox Classes="inspectorList" ItemsSource="{Binding MediaClipsList}" SelectedItem="{Binding SelectedMediaClipRow}">
                       <ListBox.ContextMenu>
                         <ContextMenu>
-                          <MenuItem Header="Delete GIF Clip" Command="{Binding DeleteSelectedMediaClipCommand}" />
+                          <MenuItem Header="Delete Clip" Command="{Binding DeleteSelectedMediaClipCommand}" />
                         </ContextMenu>
                       </ListBox.ContextMenu>
                       <ListBox.ItemTemplate>

@@ -150,7 +150,7 @@ public static partial class MeshEditor
     /// <summary>
     /// Fewer corners for a closed outline (Douglas-Peucker): it moves by at most <paramref name="by"/> px, and never inward at points that are <paramref name="tight"/>.
     /// </summary>
-    private static List<SKPoint> Simplify(List<SKPoint> ring, float by, Func<SKPoint, bool> tight)
+    internal static List<SKPoint> Simplify(List<SKPoint> ring, float by, Func<SKPoint, bool> tight)
     {
         int n = ring.Count;
         double turn = Math.Sign(Area(ring));

@@ -328,14 +328,23 @@ public static class AssetExporter
                     continue;
                 }
 
+                if (retarget && slot.OriginalDrawing != null != (paksSource.TryReadVectorDrawing(targetPkgPath) != null))
+                {
+                    result.SkippedTextures.Add($"{slot.Role}: only one of the two textures is a vector drawing.");
+                    continue;
+                }
+
                 progress?.Report($"Exporting {slot.Role} ({i + 1}/{exportSlots.Count}, {slot.Width}×{slot.Height})...");
 
                 string origTexPath = Path.Combine(tempOrigRoot, $"orig_ui_{i}.uasset");
                 string outTexPath = BuildOutputUAssetPath(outputRootDirectory, context, texPkgId.Value, targetPkgPath, options.PreserveContentHierarchy, isTexture: true);
                 Directory.CreateDirectory(Path.GetDirectoryName(outTexPath)!);
 
+                byte[]? drawing = slot.OriginalDrawing == null || !slot.IsModified
+                    ? slot.OriginalDrawing
+                    : slot.EditedDrawing ?? VectorSilhouette.Encode(rgba, slot.Width, slot.OriginalDrawing);
                 string? error = ReplaceTexture(context, usmap, texPkgId.Value, rgba, slot.Width, slot.Height,
-                    origTexPath, outTexPath, options.TextureQuality);
+                    origTexPath, outTexPath, options.TextureQuality, drawing);
                 if (error != null)
                 {
                     result.ErrorMessage = $"Texture export failed for {slot.Role} ({slot.PackagePath}): {error}";
@@ -597,7 +606,7 @@ public static class AssetExporter
     private static string? ReplaceTexture(
         FZenPackageContext context, Usmap? usmap, ulong packageId,
         byte[] rgba, int width, int height,
-        string tempOriginalPath, string outputPath, TextureEncodeQuality quality)
+        string tempOriginalPath, string outputPath, TextureEncodeQuality quality, byte[]? drawing = null)
     {
         var bundle = new ZenToLegacyConverter(context, packageId).Convert(skipBulkData: false);
         File.WriteAllBytes(tempOriginalPath, bundle.AssetData);
@@ -607,6 +616,13 @@ public static class AssetExporter
             File.WriteAllBytes(Path.ChangeExtension(tempOriginalPath, ".ubulk"), bundle.BulkData);
         if (bundle.OptionalBulkData != null && bundle.OptionalBulkData.Length > 0)
             File.WriteAllBytes(Path.ChangeExtension(tempOriginalPath, ".uptnl"), bundle.OptionalBulkData);
+
+        if (drawing != null)
+        {
+            var put = TextureInjector.InjectObjectModelFromMipData(
+                tempOriginalPath, drawing, VectorSilhouette.TextureSize, VectorSilhouette.TextureSize, outputPath, usmap);
+            return put.Success ? null : put.ErrorMessage ?? "unknown error";
+        }
 
         bool originalHadMultipleMips = false;
         try

@@ -1214,11 +1214,11 @@ public partial class ExportPageView : UserControl
             if (exportDoc.MediaClips.Count > 0)
             {
                 var bakeOpts = ReadCurrentBakeOptions();
-                SetStatusMessage($"Baking {exportDoc.MediaClips.Count} GIF clip(s) into optimized atlas ({bakeOpts.TargetFps:0} FPS, {bakeOpts.ResolutionScale * 100f:0}%)...");
+                SetStatusMessage($"Baking {exportDoc.MediaClips.Count} clip(s) into optimized atlas ({bakeOpts.TargetFps:0} FPS, {bakeOpts.ResolutionScale * 100f:0}%)...");
                 var docToBake = exportDoc;
                 var (bakedDoc, bakeStats) = await Task.Run(() => GifAtlasBaker.BakeDocumentForExport(docToBake, bakeOpts));
                 exportDoc = bakedDoc;
-                SetStatusMessage($"Baked {bakeStats.UniqueBakedFrames} unique GIF frame(s) into {bakeStats.AtlasWidth}×{bakeStats.AtlasHeight} ({bakeStats.AtlasPageCount} page). Exporting...");
+                SetStatusMessage($"Baked {bakeStats.UniqueBakedFrames} unique clip frame(s) into {bakeStats.AtlasWidth}×{bakeStats.AtlasHeight} ({bakeStats.AtlasPageCount} page). Exporting...");
             }
 
             string baseName = SanitizeFolderName(exportDoc.UeMetadata?.DisplayName ?? "CustomNameplate");

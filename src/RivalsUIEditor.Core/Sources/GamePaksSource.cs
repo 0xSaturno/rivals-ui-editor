@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using RivalsUIEditor.Core.Codecs;
 using RivalsUIEditor.Core.Models;
+using UAssetAPI.ExportTypes.Texture;
 using UAssetAPI.Unversioned;
 using UAssetTool.IoStore;
 using UAssetTool.Spine;
@@ -98,6 +99,11 @@ public sealed class GamePaksSource : INameplateAssetSource
     {
         ct.ThrowIfCancellationRequested();
         EnsureMounted(null, ct);
+        if (TryReadVectorDrawing(packagePath, ct) is { } drawing)
+        {
+            int size = maxDimension > 0 ? maxDimension : VectorSilhouette.CanvasSize;
+            return (true, size, size, VectorSilhouette.Render(drawing, size));
+        }
         ulong? pkgId = ResolveTexturePackageId(packagePath);
         if (!pkgId.HasValue || _context == null)
             return (false, 0, 0, null);
@@ -116,6 +122,30 @@ public sealed class GamePaksSource : INameplateAssetSource
             {
                 _context.EvictPackage(pkgId.Value);
             }
+        }
+    }
+
+    /// <summary>The data of a T_Vec_* texture that holds a vector drawing. Null for every other texture, also for a T_Vec_* one that is an ordinary picture.</summary>
+    public byte[]? TryReadVectorDrawing(string packagePath, CancellationToken ct = default)
+    {
+        if (!Path.GetFileName(packagePath).StartsWith("T_Vec_", StringComparison.OrdinalIgnoreCase)) return null;
+        EnsureMounted(null, ct);
+        if (ResolveTexturePackageId(packagePath) is not { } pkgId || _context == null) return null;
+        try
+        {
+            LegacyAssetBundle bundle;
+            lock (_zenReadLock)
+            {
+                try { bundle = SpineAssetReader.ReadZenBundle(_context, pkgId, skipBulkData: false); }
+                finally { _context.EvictPackage(pkgId); }
+            }
+            var texture = SpineAssetReader.LoadUAssetFromBundle(bundle, GetUsmap()).Exports.OfType<TextureExport>().FirstOrDefault();
+            byte[]? data = texture?.PlatformData?.Mips.FirstOrDefault()?.BulkData?.Data;
+            return VectorSilhouette.IsDrawing(data) ? data : null;
+        }
+        catch
+        {
+            return null; // the ordinary decoder has the last word on what it is
         }
     }
 
@@ -531,6 +561,9 @@ public sealed class GamePaksSource : INameplateAssetSource
                 _aesKey,
                 progress);
             _catalogMetadata = catalogMeta;
+            catalogMeta.VectorTextures = _context.GetAllPackageEntries()
+                .Select(kv => GameCatalogMetadataService.VectorEntryFor(kv.Value, catalogMeta.Heroes))
+                .OfType<UiTextureCatalogEntry>().ToList();
 
             progress?.Report("Indexing Spine assets & matching game table names...");
             var entries = new List<NameplateCatalogEntry>();
@@ -1269,6 +1302,11 @@ public sealed class GamePaksSource : INameplateAssetSource
             }
         }
 
+        else if (entry.Kind == UiTextureAssetKind.VectorTexture)
+        {
+            candidateSlots.Add((entry.HeroId > 0 ? "Hero Silhouette" : "Texture", entry.PrimaryTexturePackage, 1, 1, false));
+        }
+
         foreach (var (role, pkg, c, r, isThumb) in candidateSlots)
         {
             ct.ThrowIfCancellationRequested();
@@ -1289,7 +1327,8 @@ public sealed class GamePaksSource : INameplateAssetSource
                 IsThumbnail = isThumb,
                 IsIncludedInExport = true,
                 AutoGenerateFromPrimary = !isPrimary && entry.Kind is UiTextureAssetKind.Emoji or UiTextureAssetKind.ChampionIcon,
-                OriginalRgbaBytes = dec.RgbaBytes
+                OriginalRgbaBytes = dec.RgbaBytes,
+                OriginalDrawing = TryReadVectorDrawing(pkg, ct)
             });
         }
 

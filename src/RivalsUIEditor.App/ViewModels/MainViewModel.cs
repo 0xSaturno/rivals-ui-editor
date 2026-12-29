@@ -259,7 +259,7 @@ public sealed partial class SlotRowViewModel : ObservableObject
 
     public string? TypeBadgeText =>
         IsClippingMask ? "CLIP" :
-        IsGifClip ? "GIF" :
+        IsGifClip ? "MEDIA" :
         IsMesh ? "MESH" : null;
     public bool HasTypeBadge => TypeBadgeText != null;
 
@@ -719,9 +719,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsExplorerSpraysTab => ExplorerAssetTypeIndex == 2;
     public bool IsExplorerEmojisTab => ExplorerAssetTypeIndex == 3;
     public bool IsExplorerChampionIconsTab => ExplorerAssetTypeIndex == 4;
+    public bool IsExplorerVectorsTab => ExplorerAssetTypeIndex == 5;
     public bool ShowExplorerHeroScroller => !IsExplorerEmojisTab;
     public bool ShowUiAnimatedTypeChips => IsExplorerSpraysTab || IsExplorerEmojisTab;
-    public bool ShowExplorerQualityChips => !IsExplorerChampionIconsTab;
+    public bool ShowExplorerQualityChips => ExplorerAssetTypeIndex < 4; // champion icons and vectors have no quality
     public bool IsSpineEditorView => IsEditorView && !IsEditingUiTexture;
     public bool IsUiTextureEditorView => IsEditorView && IsEditingUiTexture;
     public bool IsSpineExportView => IsExportView && !IsEditingUiTexture;
@@ -755,6 +756,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsExplorerSpraysTab));
         OnPropertyChanged(nameof(IsExplorerEmojisTab));
         OnPropertyChanged(nameof(IsExplorerChampionIconsTab));
+        OnPropertyChanged(nameof(IsExplorerVectorsTab));
         OnPropertyChanged(nameof(ShowExplorerHeroScroller));
         OnPropertyChanged(nameof(ShowUiAnimatedTypeChips));
         OnPropertyChanged(nameof(ShowExplorerQualityChips));
@@ -765,14 +767,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else if (value == 2) UiTextures.SetBrowseKind(UiTextureAssetKind.Spray);
         else if (value == 3) UiTextures.SetBrowseKind(UiTextureAssetKind.Emoji);
         else if (value == 4) UiTextures.SetBrowseKind(UiTextureAssetKind.ChampionIcon);
+        else if (value == 5) UiTextures.SetBrowseKind(UiTextureAssetKind.VectorTexture);
 
         // Reset tab-specific chips when switching to an asset type that doesn't have them
         if (value > 0 && SelectedAssetTypeFilter is "Nameplates" or "Mall" or "Moods" or "Pendants" or "Activity" or "System" or "3D")
             SelectedAssetTypeFilter = "All";
-        else if ((value == 0 || value == 1 || value == 4) && SelectedAssetTypeFilter is "Static" or "Animated")
+        else if ((value is 0 or 1 or 4 or 5) && SelectedAssetTypeFilter is "Static" or "Animated")
             SelectedAssetTypeFilter = "All";
 
-        if (value == 4 && SelectedQualityFilter != ItemQuality.None)
+        if (!ShowExplorerQualityChips && SelectedQualityFilter != ItemQuality.None)
             SelectedQualityFilter = ItemQuality.None;
 
         UiTextures.SetTypeFilter(SelectedAssetTypeFilter);
@@ -794,7 +797,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void SetExplorerAssetType(string indexStr)
     {
         if (int.TryParse(indexStr, out int idx))
-            ExplorerAssetTypeIndex = Math.Clamp(idx, 0, 4);
+            ExplorerAssetTypeIndex = Math.Clamp(idx, 0, 5);
     }
 
     partial void OnShowHudStatsChanged(bool value)
@@ -1047,7 +1050,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     foreach (var kv in paksSource.CatalogMetadata.Heroes.OrderBy(k => k.Key))
                         heroNameToId.TryAdd(kv.Value, kv.Key);
 
-                    foreach (var champ in paksSource.CatalogMetadata.ChampionIcons ?? new List<UiTextureCatalogEntry>())
+                    foreach (var champ in (paksSource.CatalogMetadata.ChampionIcons ?? new List<UiTextureCatalogEntry>()).Concat(paksSource.CatalogMetadata.VectorTextures))
                     {
                         if (champ.HeroId > 0 && paksSource.CatalogMetadata.Heroes.TryGetValue(champ.HeroId, out var heroName))
                             extraHeroCategories.Add(heroName);

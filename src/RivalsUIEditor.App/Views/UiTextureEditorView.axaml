@@ -193,10 +193,10 @@
                   </Button>
                 </Grid>
                 <Grid ColumnDefinitions="*,6,*">
-                  <Button Grid.Column="0" Classes="gridActionBtn" Click="OnUnpackFramesClick" ToolTip.Tip="Slice current sheet into individual frame PNGs">
+                  <Button Grid.Column="0" Classes="gridActionBtn" Click="OnSwapSheetClick" ToolTip.Tip="Replace the whole sheet with a finished one that has the same rows and columns">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                      <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="{DynamicResource KariTextMuted}" />
-                      <TextBlock Text="Unpack Frames" />
+                      <PathIcon Classes="xs" Data="{StaticResource Icon.Swap}" Foreground="{DynamicResource KariAccent}" />
+                      <TextBlock Text="Swap Sheet..." />
                     </StackPanel>
                   </Button>
                   <Button Grid.Column="2" Classes="gridActionBtn" Click="OnSavePngClick" ToolTip.Tip="Save full sprite sheet as PNG">
@@ -206,6 +206,12 @@
                     </StackPanel>
                   </Button>
                 </Grid>
+                <Button Classes="gridActionBtn" Click="OnUnpackFramesClick" ToolTip.Tip="Slice current sheet into individual frame PNGs">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Classes="xs" Data="{StaticResource Icon.Unpack}" Foreground="{DynamicResource KariTextMuted}" />
+                    <TextBlock Text="Unpack Frames" />
+                  </StackPanel>
+                </Button>
 
                 <!-- FFmpeg WinGet 1-Click Installer (only shown when FFmpeg is missing) -->
                 <Border Background="{DynamicResource KariSurface1}"
@@ -231,6 +237,10 @@
                   </StackPanel>
                 </Border>
               </StackPanel>
+
+              <TextBlock IsVisible="{Binding IsDrawing}"
+                         Text="The game stores this one as vector shapes, so your picture is redrawn with outlines and up to 1024 shaded triangles. Bold shapes come out best. A recolored PNG of the original keeps all its lines."
+                         FontSize="10.5" Foreground="{DynamicResource KariTextMuted}" TextWrapping="Wrap" />
 
               <Button Classes="gridActionBtn danger" Command="{Binding ResetToOriginalCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="5">

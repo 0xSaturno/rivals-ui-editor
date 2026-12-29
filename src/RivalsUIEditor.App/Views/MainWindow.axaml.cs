@@ -91,6 +91,8 @@ public partial class MainWindow : KariWindow
             _vm?.HandleTimelineMutationCommitted(tl, wasPres, before, after, desc);
         TimelineControl.TimelineBatchMutationCommitted += (cmd, desc) =>
             _vm?.HandleTimelineBatchMutationCommitted(cmd, desc);
+        TimelineControl.MediaClipEditCommitted += (cmd, desc) =>
+            _vm?.HandleTimelineBatchMutationCommitted(cmd, desc, toast: false);
 
         PlayheadScrubber.ScrubStarted += () =>
         {
@@ -1338,22 +1340,22 @@ public partial class MainWindow : KariWindow
         if (_vm == null || !_vm.HasLoadedRig) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Import Animated GIF as Timeline Media Clip",
+            Title = "Import GIF or Video as Timeline Media Clip",
             AllowMultiple = false,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Animated GIF (*.gif)") { Patterns = new[] { "*.gif" } }
+                new FilePickerFileType("GIFs and Videos") { Patterns = ClipPatterns }
             }
         });
         var path = files.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrEmpty(path))
-            await _vm.ImportGifFileAsync(path);
+            await _vm.ImportMediaClipsAsync([path]);
     }
 
     private void OnRazorSplitClipClick(object? sender, RoutedEventArgs e)
     {
         if (!TimelineControl.RazorSplitClipAtPlayhead() && _vm != null)
-            _vm.ShowToast("RAZOR SPLIT", "Move playhead inside a GIF clip to split", ToastKind.Info, 1800);
+            _vm.ShowToast("RAZOR SPLIT", "Move playhead inside a clip to split", ToastKind.Info, 1800);
     }
 
     private void OnFitTimelineClick(object? sender, RoutedEventArgs e)
@@ -1565,7 +1567,7 @@ public partial class MainWindow : KariWindow
         await _vm.ReplaceSelectedAtlasTextureAsync(droppedPath);
     }
 
-    private static List<string> ExtractSupportedImageDropPaths(DragEventArgs e)
+    private static List<string> ExtractSpriteDropPaths(DragEventArgs e)
     {
         var list = new List<string>();
         var files = e.Data.GetFiles();
@@ -1575,7 +1577,7 @@ public partial class MainWindow : KariWindow
             string? path = f.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path) &&
                 File.Exists(path) &&
-                (AtlasTextureLoader.IsSupportedImageExtension(path) || IsGif(path)))
+                (AtlasTextureLoader.IsSupportedImageExtension(path) || IsClip(path)))
             {
                 list.Add(path);
             }
@@ -1583,13 +1585,15 @@ public partial class MainWindow : KariWindow
         return list;
     }
 
-    private static bool IsGif(string path) => Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase);
+    private static readonly string[] ClipPatterns = FfmpegVideoService.VideoExtensions.Prepend(".gif").Select(x => "*" + x).ToArray();
 
-    /// <summary>Images become layers and GIFs become clips on the timeline.</summary>
+    private static bool IsClip(string path) => ClipPatterns.Contains("*" + Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Images become layers; GIFs and videos become clips on the timeline.</summary>
     private async Task AddSpritesAsync(MainViewModel vm, IReadOnlyList<string> paths)
     {
-        await vm.ImportPngLayersAsync(paths.Where(p => !IsGif(p)).ToList());
-        foreach (string gif in paths.Where(IsGif)) await vm.ImportGifFileAsync(gif);
+        await vm.ImportPngLayersAsync(paths.Where(p => !IsClip(p)).ToList());
+        await vm.ImportMediaClipsAsync(paths.Where(IsClip).ToList());
     }
 
     private void HideSpinePngLayerDropOverlays()
@@ -1608,12 +1612,12 @@ public partial class MainWindow : KariWindow
             return;
         }
 
-        var images = ExtractSupportedImageDropPaths(e);
+        var images = ExtractSpriteDropPaths(e);
         if (images.Count == 0)
         {
             HideSpinePngLayerDropOverlays();
             e.DragEffects = DragDropEffects.None;
-            if (e.Data.Contains(DataFormats.Files)) _vm.StatusText = "Only images can be added as sprites: PNG, GIF, TGA, DDS, WebP, JPG or BMP.";
+            if (e.Data.Contains(DataFormats.Files)) _vm.StatusText = "Only images, GIFs and videos can be added: PNG, TGA, DDS, WebP, JPG, BMP, GIF, MP4, WebM, MOV, MKV or AVI.";
             e.Handled = true;
             return;
         }
@@ -1623,7 +1627,7 @@ public partial class MainWindow : KariWindow
 
         string label = images.Count == 1
             ? $"Drop '{Path.GetFileName(images[0])}' to add layer"
-            : $"Drop {images.Count} images to add layers";
+            : $"Drop {images.Count} files to add layers";
 
         bool isLayersList = ReferenceEquals(sender, SceneLayersDropHost);
         SceneLayersDropLabel.Text = label;
@@ -1639,7 +1643,7 @@ public partial class MainWindow : KariWindow
         HideSpinePngLayerDropOverlays();
         if (_vm == null || !_vm.CanAcceptSpinePngLayerDrop) return;
 
-        var images = ExtractSupportedImageDropPaths(e);
+        var images = ExtractSpriteDropPaths(e);
         if (images.Count == 0) return;
 
         e.Handled = true;
@@ -1655,7 +1659,7 @@ public partial class MainWindow : KariWindow
             AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Images") { Patterns = AtlasTextureLoader.SupportedExtensions.Append(".gif").Select(x => "*" + x).ToArray() }
+                new FilePickerFileType("Images, GIFs and Videos") { Patterns = [.. AtlasTextureLoader.SupportedExtensions.Select(x => "*" + x), .. ClipPatterns] }
             }
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
@@ -1977,6 +1981,10 @@ public partial class MainWindow : KariWindow
                     _vm.ActiveTool = ViewportTool.Scale;
                     e.Handled = true;
                     return;
+                case Key.B:
+                    _vm.ActiveTool = ViewportTool.Transform;
+                    e.Handled = true;
+                    return;
                 case Key.Z:
                     _vm.ActiveTool = ViewportTool.Shear;
                     e.Handled = true;
@@ -2034,11 +2042,11 @@ public partial class MainWindow : KariWindow
             }
         }
 
-        // Arrow keys: Nudge the selected bone or image when Translate tool is active, otherwise step frames
+        // Arrow keys: Nudge the selected bone or image when the Move or Transform tool is active, otherwise step frames
         if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down &&
             (mods == KeyModifiers.None || mods == KeyModifiers.Shift))
         {
-            if (_vm.ActiveTool == ViewportTool.Translate && (_vm.HasSelectedBone || _vm.IsRigMode))
+            if (_vm.ActiveTool is ViewportTool.Translate or ViewportTool.Transform && (_vm.HasSelectedBone || _vm.IsRigMode))
             {
                 float step = mods == KeyModifiers.Shift ? 1f : 10f;
                 float dx = e.Key == Key.Right ? step : e.Key == Key.Left ? -step : 0f;

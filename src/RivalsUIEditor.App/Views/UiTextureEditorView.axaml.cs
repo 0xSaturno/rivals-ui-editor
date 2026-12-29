@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Kari.UI.Controls;
 using RivalsUIEditor.App.ViewModels;
 using RivalsUIEditor.Core.Atlas;
+using RivalsUIEditor.Core.Editing;
 
 namespace RivalsUIEditor.App.Views;
 
@@ -99,12 +100,7 @@ public partial class UiTextureEditorView : UserControl
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
         if (IsSupportedStaticImage(path)) return true;
-        string ext = Path.GetExtension(path);
-        return ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".webm", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".mov", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".mkv", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".avi", StringComparison.OrdinalIgnoreCase);
+        return FfmpegVideoService.VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
     }
 
     private bool ShouldReplaceSelectedSecondarySlot(string localPath)
@@ -224,6 +220,18 @@ public partial class UiTextureEditorView : UserControl
         string? path = picked.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrEmpty(path))
             await _vm.ImportMediaFileAsync(path);
+    }
+
+    private async void OnSwapSheetClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.ActiveDocument is not { } doc || TopLevel.GetTopLevel(this) is not { } top) return;
+        var picked = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = $"Select a Finished {doc.Columns}×{doc.Rows} Sprite Sheet",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Images") { Patterns = AtlasTextureLoader.SupportedExtensions.Select(x => "*" + x).ToArray() }]
+        });
+        if (picked.FirstOrDefault()?.TryGetLocalPath() is { } path) await _vm.SwapSheetAsync(path);
     }
 
     private async void OnImportPngFolderClick(object? sender, RoutedEventArgs e)

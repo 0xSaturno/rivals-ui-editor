@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _isRigMode; // false = Animate Mode, true = Rig Mode (Bind Pose)
     [ObservableProperty] private ViewportTool _activeTool = ViewportTool.Select;
     [ObservableProperty] private int _selectedSpaceIndex = 0; // 0=Parent, 1=Local, 2=World
-    [ObservableProperty] private bool _boneCompensation = true;
+    [ObservableProperty] private bool _boneCompensation;
     [ObservableProperty] private bool _imageCompensation;
     [ObservableProperty] private bool _autoKey = true;
     [ObservableProperty] private bool _autoIkEnabled;
@@ -75,6 +75,7 @@ public sealed partial class MainViewModel
     public bool IsTranslateTool => ActiveTool == ViewportTool.Translate;
     public bool IsRotateTool => ActiveTool == ViewportTool.Rotate;
     public bool IsScaleTool => ActiveTool == ViewportTool.Scale;
+    public bool IsTransformTool => ActiveTool == ViewportTool.Transform;
     public bool IsShearTool => ActiveTool == ViewportTool.Shear;
     public bool IsMeasureTool => ActiveTool == ViewportTool.Measure;
 
@@ -222,7 +223,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowAutoIkParameters));
         if (value && !IsRigMode)
         {
-            if (ActiveTool != ViewportTool.Translate)
+            if (ActiveTool is not (ViewportTool.Translate or ViewportTool.Transform))
                 ActiveTool = ViewportTool.Translate;
             if (!ShowBones)
                 ShowBones = true;
@@ -314,12 +315,13 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsTranslateTool));
         OnPropertyChanged(nameof(IsRotateTool));
         OnPropertyChanged(nameof(IsScaleTool));
+        OnPropertyChanged(nameof(IsTransformTool));
         OnPropertyChanged(nameof(IsShearTool));
         OnPropertyChanged(nameof(IsMeasureTool));
         if (value == ViewportTool.Measure) StatusText = "Drag to measure. Hold Alt to snap to layers, Shift for 45° steps. Drag an end to adjust it. The line stays until you click its ×.";
         if (SelectedBone == null) TargetSelectedImage();
         NotifyMeshAndWeightToolFlags();
-        if (value is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Shear or ViewportTool.CreateBone && !ShowBones)
+        if (value is ViewportTool.Translate or ViewportTool.Rotate or ViewportTool.Scale or ViewportTool.Transform or ViewportTool.Shear or ViewportTool.CreateBone && !ShowBones)
             ShowBones = true;
         PushAuthoringState();
     }
@@ -900,7 +902,7 @@ public sealed partial class MainViewModel
         StatusText = description;
     }
 
-    public void HandleTimelineBatchMutationCommitted(IEditorCommand alreadyExecutedCommand, string description)
+    public void HandleTimelineBatchMutationCommitted(IEditorCommand alreadyExecutedCommand, string description, bool toast = true)
     {
         if (_activeAnimation == null) return;
         UndoStack.PushAlreadyExecuted(alreadyExecutedCommand);
@@ -911,7 +913,7 @@ public sealed partial class MainViewModel
         RefreshDiagnosticsAndFlipbooks();
         ViewportRedrawRequested?.Invoke();
         StatusText = description;
-        ShowToast("TIMELINE", description, ToastKind.Success, 1800);
+        if (toast) ShowToast("TIMELINE", description, ToastKind.Success, 1800);
     }
 
     public void HandleTimelineLiveUpdated()
@@ -1055,15 +1057,18 @@ public sealed partial class MainViewModel
         if (IsRigMode || _activeAnimation == null || CurrentRigState == null || SelectedBone == null) return;
         var bone = CurrentRigState.Bones[SelectedBone.Index];
         float t = TimelineEditor.SnapToFrame((float)_exactAnimTime, CurrentDocument?.Header.Fps ?? 30f);
-        var kind = ActiveTool switch
+        BoneTimelineKind[] kinds = ActiveTool switch
         {
-            ViewportTool.Rotate => BoneTimelineKind.Rotate,
-            ViewportTool.Scale => BoneTimelineKind.Scale,
-            ViewportTool.Shear => BoneTimelineKind.Shear,
-            _ => BoneTimelineKind.Translate
+            ViewportTool.Rotate => [BoneTimelineKind.Rotate],
+            ViewportTool.Scale => [BoneTimelineKind.Scale],
+            ViewportTool.Shear => [BoneTimelineKind.Shear],
+            ViewportTool.Transform => [BoneTimelineKind.Translate, BoneTimelineKind.Rotate, BoneTimelineKind.Scale],
+            _ => [BoneTimelineKind.Translate]
         };
+        string what = $"{bone.Data.Name}.{string.Join(" + ", kinds)}";
 
-        UndoStack.Execute(BuildBoneKeyCommand(bone, kind, t));
+        var cmds = kinds.Select(kind => BuildBoneKeyCommand(bone, kind, t)).ToList();
+        UndoStack.Execute(cmds.Count == 1 ? cmds[0] : new CompositeCommand($"Key {what} at {t:F2}s", cmds));
         _uncommittedAnimatePoses.Remove(SelectedBone.Index);
         AnimationDuration = _activeAnimation.Duration;
         EvaluatePoseAtCurrentTime();
@@ -1071,7 +1076,7 @@ public sealed partial class MainViewModel
         RefreshDiagnosticsAndFlipbooks();
         TimelineContextRefreshRequested?.Invoke();
         ViewportRedrawRequested?.Invoke();
-        StatusText = $"Keyed {bone.Data.Name}.{kind} at {t:F2}s.";
+        StatusText = $"Keyed {what} at {t:F2}s.";
     }
 
     [RelayCommand]
@@ -1343,6 +1348,7 @@ public sealed partial class MainViewModel
         SyncSelectedSlotInspector();
         SyncMeshAndWeightsInspector();
         SyncAtlasRegionForSelectedSlot();
+        if (SelectedBone == null && ActiveTool == ViewportTool.CreateBone) TargetSelectedImage(); // the new bone goes under the picked image's bone
         if (SelectedBone == null) SyncSelectedBoneInspector();
         PushRenderOptions();
     }
